@@ -1,4 +1,5 @@
 import { useBalanceStore } from '@entities/balance';
+import { useHistoryStore } from '@entities/transaction';
 import { useRegisterStore } from '../model/store';
 import { RegisterStep1 } from './RegisterStep1';
 import { RegisterStep2 } from './RegisterStep2';
@@ -23,6 +24,7 @@ export function RegisterFlow() {
 
   const balances = useBalanceStore((s) => s.balances);
   const applyEntry = useBalanceStore((s) => s.applyEntry);
+  const addTransaction = useHistoryStore((s) => s.addTransaction);
 
   function handleVoiceSave(data: ParsedVoiceData) {
     const n = parseFloat(data.amount) || 0;
@@ -30,6 +32,7 @@ export function RegisterFlow() {
     setAmount(data.amount);
     setNote(data.note || '');
     applyEntry(data.type.id, n);
+    addTransaction({ type: data.type.id, amount: n, note: data.note });
     setStep('confirm');
   }
 
@@ -37,6 +40,7 @@ export function RegisterFlow() {
     if (!amount || !entryType) return;
     const n = parseFloat(amount) || 0;
     applyEntry(entryType.id, n);
+    addTransaction({ type: entryType.id, amount: n, note: note || undefined });
     setStep('confirm');
   }
 

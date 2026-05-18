@@ -5,6 +5,7 @@ import { FC } from '@shared/config';
 import { Button } from '@shared/ui';
 import { OnbHeader } from '@features/onboarding';
 import { useUserStore } from '@entities/user';
+import { useBalanceStore } from '@entities/balance';
 
 type Props = { onNext: () => void; onBack: () => void };
 
@@ -12,11 +13,14 @@ export function Onb3Page({ onNext, onBack }: Props) {
   const initial = useRef(useUserStore.getState().onboarding).current;
   const setOnboarding = useUserStore.getState().setOnboarding;
   const commit = useUserStore.getState().commitOnboarding;
-  const [capital, setCapital] = useState(initial.capital);
+  const setCapital = useBalanceStore.getState().setCapital;
+  const [capital, setCapitalLocal] = useState(initial.capital);
 
   function handleNext() {
     setOnboarding({ capital });
     commit();
+    const n = parseFloat(capital) || 0;
+    setCapital(n);
     onNext();
   }
 
@@ -45,7 +49,7 @@ export function Onb3Page({ onNext, onBack }: Props) {
               <Text style={styles.currency}>S/</Text>
               <TextInput
                 value={capital}
-                onChangeText={(v) => setCapital(v.replace(/[^0-9.]/g, ''))}
+                onChangeText={(v) => setCapitalLocal(v.replace(/[^0-9.]/g, ''))}
                 keyboardType="decimal-pad"
                 style={styles.amountInput}
               />

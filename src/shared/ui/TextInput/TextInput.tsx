@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { View, TextInput as RNTextInput, Text, StyleSheet, TextInputProps } from 'react-native';
 import { FC } from '../../config/tokens';
 
@@ -9,19 +9,11 @@ type Props = Omit<TextInputProps, 'onChangeText' | 'onChange' | 'value'> & {
   prefix?: string;
 };
 
-export function TextInput({ value, onChange, placeholder, prefix, ...rest }: Props) {
+function TextInputImpl({ value, onChange, placeholder, prefix, ...rest }: Props) {
   const [focused, setFocused] = useState(false);
   return (
-    <View
-      style={[
-        styles.container,
-        {
-          borderColor: focused ? FC.green : FC.border,
-          ...(focused ? { shadowColor: FC.greenTint, shadowOpacity: 1, shadowRadius: 4, shadowOffset: { width: 0, height: 0 } } : {}),
-        },
-      ]}
-    >
-      {prefix && <Text style={styles.prefix}>{prefix}</Text>}
+    <View style={focused ? containerFocused : styles.container}>
+      {prefix ? <Text style={styles.prefix}>{prefix}</Text> : null}
       <RNTextInput
         value={value}
         onChangeText={onChange}
@@ -36,6 +28,8 @@ export function TextInput({ value, onChange, placeholder, prefix, ...rest }: Pro
   );
 }
 
+export const TextInput = memo(TextInputImpl);
+
 const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
@@ -44,6 +38,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     borderRadius: 14,
     borderWidth: 1.5,
+    borderColor: FC.border,
     paddingHorizontal: 16,
   },
   prefix: {
@@ -61,3 +56,8 @@ const styles = StyleSheet.create({
     paddingVertical: 0,
   },
 });
+
+const containerFocused = StyleSheet.flatten([
+  styles.container,
+  { borderColor: FC.green },
+]);

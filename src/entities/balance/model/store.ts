@@ -2,21 +2,22 @@ import { create } from 'zustand';
 import type { Balances } from './types';
 import type { EntryTypeId } from '../../transaction/model/types';
 
-const DEFAULT_BALANCES: Balances = {
-  business: 340,
-  household: 85,
-  profit: 70,
-  salesToday: 120,
+const EMPTY_BALANCES: Balances = {
+  business: 0,
+  household: 0,
+  profit: 0,
+  salesToday: 0,
 };
 
 type BalanceState = {
   balances: Balances;
   applyEntry: (typeId: EntryTypeId, amount: number) => void;
+  setCapital: (amount: number) => void;
   reset: () => void;
 };
 
 export const useBalanceStore = create<BalanceState>((set) => ({
-  balances: DEFAULT_BALANCES,
+  balances: EMPTY_BALANCES,
   applyEntry: (typeId, amount) =>
     set((s) => {
       const b = { ...s.balances };
@@ -35,5 +36,9 @@ export const useBalanceStore = create<BalanceState>((set) => ({
       }
       return { balances: b };
     }),
-  reset: () => set({ balances: DEFAULT_BALANCES }),
+  setCapital: (amount) =>
+    set(() => ({
+      balances: { ...EMPTY_BALANCES, business: amount },
+    })),
+  reset: () => set({ balances: EMPTY_BALANCES }),
 }));
