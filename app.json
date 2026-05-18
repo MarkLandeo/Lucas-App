@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "FinCoach",
+    "slug": "fincoach",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.fincoach.app"
+    },
+    "android": {
+      "package": "com.fincoach.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#1B4332"
+      }
+    },
+    "plugins": [
+      "expo-asset",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "FinCoach necesita el micrófono para registrar tus ventas y gastos por voz.",
+          "speechRecognitionPermission": "FinCoach necesita reconocimiento de voz para entender lo que dices."
+        }
+      ]
+    ]
+  }
+}

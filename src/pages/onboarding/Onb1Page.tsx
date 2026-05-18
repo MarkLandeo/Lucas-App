@@ -1,0 +1,84 @@
+import { useState } from 'react';
+import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { FC } from '@shared/config';
+import { Button, TextInput } from '@shared/ui';
+import { OnbHeader } from '@features/onboarding';
+import { useUserStore } from '@entities/user';
+
+type Props = { onNext: () => void; onBack: () => void };
+
+export function Onb1Page({ onNext, onBack }: Props) {
+  const onboarding = useUserStore((s) => s.onboarding);
+  const setOnboarding = useUserStore((s) => s.setOnboarding);
+  const [nameError, setNameError] = useState(false);
+
+  function handleNext() {
+    if (!onboarding.name.trim()) {
+      setNameError(true);
+      return;
+    }
+    setNameError(false);
+    onNext();
+  }
+
+  return (
+    <SafeAreaView style={styles.root}>
+      <OnbHeader step={1} onBack={onBack} />
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <Text style={styles.title}>Primero, cuéntanos un poco de ti</Text>
+        <View style={{ gap: 18 }}>
+          <View>
+            <Text style={styles.label}>¿Cómo te llamas?</Text>
+            <TextInput
+              value={onboarding.name}
+              onChange={(v) => { setOnboarding({ name: v }); if (v.trim()) setNameError(false); }}
+              placeholder="María Fernández"
+            />
+            {nameError && (
+              <Text style={styles.errorText}>Por favor ingresa tu nombre para continuar</Text>
+            )}
+          </View>
+          <View>
+            <Text style={styles.label}>¿Cómo se llama tu puesto o negocio?</Text>
+            <TextInput
+              value={onboarding.business}
+              onChange={(v) => setOnboarding({ business: v })}
+              placeholder="Puesto Fernández"
+            />
+          </View>
+        </View>
+      </ScrollView>
+      <View style={styles.footer}>
+        <Button variant="green" onPress={handleNext}>
+          Siguiente
+        </Button>
+      </View>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: FC.bg },
+  body: {
+    paddingHorizontal: 24,
+    paddingTop: 24,
+    gap: 28,
+    paddingBottom: 20,
+  },
+  title: {
+    fontSize: 28,
+    fontWeight: '700',
+    color: FC.ink,
+    letterSpacing: -1,
+    lineHeight: 32,
+  },
+  label: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: FC.inkSoft,
+    marginBottom: 8,
+  },
+  footer: { paddingHorizontal: 24, paddingBottom: 20, paddingTop: 16 },
+  errorText: { fontSize: 12, color: FC.red ?? '#E53E3E', marginTop: 6, fontWeight: '500' },
+});

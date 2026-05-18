@@ -1,0 +1,1 @@
+export { AlertGastoHormiga } from './AlertGastoHormiga';

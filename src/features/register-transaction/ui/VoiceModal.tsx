@@ -1,0 +1,660 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  View,
+  Text,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Animated,
+  Easing,
+  Modal,
+} from 'react-native';
+import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
+import { FC } from '@shared/config';
+import { MicIcon, Close } from '@shared/ui';
+import { ENTRY_TYPES, type EntryType } from '@entities/transaction';
+import { parseVoiceText } from '../model/parseVoiceText';
+import { VoiceWaveform } from './VoiceWaveform';
+
+export type ParsedVoiceData = {
+  type: EntryType;
+  amount: string;
+  note?: string;
+};
+
+type Props = {
+  visible: boolean;
+  defaultTab?: 'voz' | 'foto';
+  onClose: () => void;
+  onManual: () => void;
+  onSave: (data: ParsedVoiceData) => void;
+};
+
+const VOICE_EXAMPLES = [
+  { emoji: '💵', text: '"Vendí 3 blusas por 25 soles"' },
+  { emoji: '🛒', text: '"Gasté 15 soles en bolsas"' },
+  { emoji: '🏠', text: '"Retiré 50 para la casa"' },
+  { emoji: '📦', text: '"Compré mercadería por 80"' },
+];
+
+type Phase = 'ready' | 'listening' | 'processing' | 'parsed';
+type PhotoState = 'idle' | 'processing' | 'done';
+
+export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onSave }: Props) {
+  const [tab, setTab] = useState<'voz' | 'foto'>(defaultTab);
+  const [phase, setPhase] = useState<Phase>('ready');
+  const [parsedData, setParsedData] = useState<ParsedVoiceData | null>(null);
+  const [photoState, setPhotoState] = useState<PhotoState>('idle');
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [interimText, setInterimText] = useState<string>('');
+  const t1 = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const t2 = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useSpeechRecognitionEvent('result', (event) => {
+    const transcript = event.results[0]?.transcript ?? '';
+    if (event.isFinal) {
+      setInterimText('');
+      setPhase('processing');
+      const parsed = parseVoiceText(transcript);
+      if (parsed) {
+        setParsedData(parsed);
+        setPhase('parsed');
+      } else {
+        setVoiceError('No entendí el monto. Intenta de nuevo.');
+        setPhase('ready');
+      }
+    } else {
+      setInterimText(transcript);
+    }
+  });
+
+  useSpeechRecognitionEvent('error', (event) => {
+    setVoiceError(event.message ?? 'Error al escuchar. Intenta de nuevo.');
+    setPhase('ready');
+    setInterimText('');
+  });
+
+  useSpeechRecognitionEvent('end', () => {
+    if (phase === 'listening') setPhase('processing');
+  });
+
+  // Pulse animation for ready mic
+  const pulse = useRef(new Animated.Value(0)).current;
+  // Sheet animation
+  const translateY = useRef(new Animated.Value(700)).current;
+  const opacity = useRef(new Animated.Value(0)).current;
+  // Spinner rotation
+  const spin = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (visible) {
+      setTab(defaultTab);
+      resetToReady();
+      setPhotoState('idle');
+      Animated.parallel([
+        Animated.timing(translateY, { toValue: 0, duration: 280, useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: 1, duration: 200, useNativeDriver: true }),
+      ]).start();
+    } else {
+      translateY.setValue(700);
+      opacity.setValue(0);
+    }
+    return () => {
+      if (t1.current) clearTimeout(t1.current);
+      if (t2.current) clearTimeout(t2.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, defaultTab]);
+
+  useEffect(() => {
+    const pulseLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 1400, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0, duration: 1400, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+      ]),
+    );
+    pulseLoop.start();
+    const spinLoop = Animated.loop(
+      Animated.timing(spin, { toValue: 1, duration: 1000, easing: Easing.linear, useNativeDriver: true }),
+    );
+    spinLoop.start();
+    return () => {
+      pulseLoop.stop();
+      spinLoop.stop();
+    };
+  }, [pulse, spin]);
+
+  function resetToReady() {
+    if (t1.current) clearTimeout(t1.current);
+    if (t2.current) clearTimeout(t2.current);
+    ExpoSpeechRecognitionModule.abort();
+    setPhase('ready');
+    setParsedData(null);
+    setVoiceError(null);
+    setInterimText('');
+  }
+
+  async function startListening() {
+    if (phase !== 'ready') return;
+    setVoiceError(null);
+    setInterimText('');
+    try {
+      const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+      if (!permission.granted) {
+        setVoiceError('Necesitamos permiso al micrófono para escucharte.');
+        return;
+      }
+      ExpoSpeechRecognitionModule.start({ lang: 'es-PE', interimResults: true, continuous: false });
+      setPhase('listening');
+    } catch {
+      setVoiceError('No se pudo iniciar el micrófono. Intenta de nuevo.');
+    }
+  }
+
+  function stopListening() {
+    ExpoSpeechRecognitionModule.stop();
+    setPhase('processing');
+  }
+
+  function handleTabSwitch(id: 'voz' | 'foto') {
+    setTab(id);
+    if (id === 'voz') resetToReady();
+    if (id === 'foto') setPhotoState('idle');
+  }
+
+  function handlePhotoSelect() {
+    setPhotoState('processing');
+    t1.current = setTimeout(() => setPhotoState('done'), 1800);
+  }
+
+  const ringScale = pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.45] });
+  const ringOpacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.35, 0.08] });
+  const spinDeg = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
+
+  return (
+    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
+      <Animated.View style={[styles.backdrop, { opacity }]}>
+        <Pressable style={{ flex: 1 }} onPress={onClose} />
+      </Animated.View>
+      <Animated.View style={[styles.sheet, { transform: [{ translateY }] }]}>
+        <View style={styles.handleRow}>
+          <View style={styles.handle} />
+        </View>
+        <View style={styles.headerRow}>
+          <Text style={styles.title}>¿Qué vas a anotar?</Text>
+          <Pressable onPress={onClose} style={styles.closeBtn}>
+            <Close />
+          </Pressable>
+        </View>
+
+        <View style={styles.tabRow}>
+          {(['voz', 'foto'] as const).map((id) => {
+            const isActive = tab === id;
+            return (
+              <Pressable
+                key={id}
+                onPress={() => handleTabSwitch(id)}
+                style={[
+                  styles.tabBtn,
+                  { backgroundColor: isActive ? FC.green : '#fff', borderColor: isActive ? FC.green : FC.border },
+                ]}
+              >
+                <Text style={[styles.tabLabel, { color: isActive ? '#fff' : FC.ink }]}>
+                  {id === 'voz' ? '🎤  Voz' : '📷  Foto boleta'}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 28 }}>
+          {tab === 'voz' && phase === 'ready' && (
+            <View style={{ alignItems: 'center', gap: 18, paddingBottom: 8 }}>
+              <View style={{ marginTop: 8, alignItems: 'center', justifyContent: 'center', width: 110, height: 110 }}>
+                <Animated.View
+                  pointerEvents="none"
+                  style={[
+                    styles.ringRdy,
+                    { opacity: ringOpacity, transform: [{ scale: ringScale }] },
+                  ]}
+                />
+                <Pressable onPress={startListening} style={styles.micRdy}>
+                  <MicIcon size={38} color="#fff" />
+                </Pressable>
+              </View>
+
+              <View style={{ alignItems: 'center' }}>
+                <Text style={styles.bigTitle}>Toca y habla</Text>
+                <Text style={styles.bigSub}>Di en voz alta qué pasó hoy</Text>
+              </View>
+
+              <View style={styles.examplesCard}>
+                <Text style={styles.examplesTitle}>PUEDES DECIR...</Text>
+                {VOICE_EXAMPLES.map((ex, i) => (
+                  <View
+                    key={i}
+                    style={[
+                      styles.exampleRow,
+                      i > 0 && { borderTopWidth: 1, borderTopColor: FC.borderSoft },
+                    ]}
+                  >
+                    <Text style={{ fontSize: 16 }}>{ex.emoji}</Text>
+                    <Text style={styles.exampleText}>{ex.text}</Text>
+                  </View>
+                ))}
+              </View>
+
+              {voiceError && (
+                <View style={styles.errorBox}>
+                  <Text style={styles.errorText}>{voiceError}</Text>
+                </View>
+              )}
+
+              <Pressable onPress={onManual} style={styles.manualLink}>
+                <Text style={styles.manualLinkText}>⌨  Prefiero teclear el monto</Text>
+              </Pressable>
+            </View>
+          )}
+
+          {tab === 'voz' && phase === 'listening' && (
+            <View style={{ alignItems: 'center', gap: 24, paddingVertical: 16 }}>
+              <View style={styles.listenCircle}>
+                <VoiceWaveform />
+              </View>
+              <View style={{ alignItems: 'center' }}>
+                <Text style={styles.bigTitle}>Escuchando...</Text>
+                {interimText ? (
+                  <Text style={styles.interimText}>"{interimText}"</Text>
+                ) : (
+                  <Text style={styles.bigSub}>Di claro el monto y qué fue</Text>
+                )}
+              </View>
+              <Pressable onPress={stopListening} style={styles.stopBtn}>
+                <View style={styles.stopSquare} />
+                <Text style={styles.stopText}>Listo</Text>
+              </Pressable>
+            </View>
+          )}
+
+          {tab === 'voz' && phase === 'processing' && (
+            <View style={{ alignItems: 'center', gap: 18, paddingVertical: 28 }}>
+              <View style={styles.procCircle}>
+                <Animated.View style={{ transform: [{ rotate: spinDeg }] }}>
+                  <View style={styles.spinner} />
+                </Animated.View>
+              </View>
+              <Text style={styles.procText}>Procesando tu voz...</Text>
+            </View>
+          )}
+
+          {tab === 'voz' && phase === 'parsed' && parsedData && (
+            <View style={{ gap: 14, paddingBottom: 8 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <View style={styles.checkPill}>
+                  <Text style={{ color: FC.green, fontSize: 14, fontWeight: '700' }}>✓</Text>
+                </View>
+                <View>
+                  <Text style={styles.parsedTitle}>Entendí esto:</Text>
+                  <Text style={styles.parsedSub}>Confirma o edita antes de guardar</Text>
+                </View>
+              </View>
+
+              <View style={styles.parsedCard}>
+                <View style={styles.parsedHeader}>
+                  <View style={styles.parsedEmoji}>
+                    <Text style={{ fontSize: 20 }}>{parsedData.type.emoji}</Text>
+                  </View>
+                  <View>
+                    <Text style={styles.parsedLabel}>{parsedData.type.label}</Text>
+                    <Text style={styles.parsedSublabel}>{parsedData.type.sublabel}</Text>
+                  </View>
+                </View>
+                <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, marginBottom: 6 }}>
+                  <Text style={styles.parsedCurrency}>S/</Text>
+                  <Text style={styles.parsedAmount}>{parsedData.amount}</Text>
+                </View>
+                {parsedData.note && <Text style={styles.parsedNote}>{parsedData.note}</Text>}
+              </View>
+
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <Pressable onPress={resetToReady} style={styles.secondaryBtn}>
+                  <Text style={styles.secondaryBtnText}>Hablar de nuevo</Text>
+                </Pressable>
+                <Pressable onPress={() => onSave(parsedData)} style={styles.primaryBtn}>
+                  <Text style={styles.primaryBtnText}>✓ Guardar</Text>
+                </Pressable>
+              </View>
+
+              <Pressable onPress={onManual}>
+                <Text style={styles.editManual}>Editar manualmente</Text>
+              </Pressable>
+            </View>
+          )}
+
+          {tab === 'foto' && photoState === 'idle' && (
+            <View style={{ alignItems: 'center', gap: 14, paddingBottom: 8 }}>
+              <Pressable onPress={handlePhotoSelect} style={styles.photoCard}>
+                <View style={styles.photoIcon}>
+                  <Text style={{ fontSize: 32 }}>📷</Text>
+                </View>
+                <View style={{ alignItems: 'center' }}>
+                  <Text style={styles.bigTitle}>Sube foto de boleta</Text>
+                  <Text style={styles.bigSub}>Toca para tomar o elegir de galería</Text>
+                </View>
+              </Pressable>
+              <Text style={styles.photoCaption}>Leeremos el monto automáticamente</Text>
+            </View>
+          )}
+
+          {tab === 'foto' && photoState === 'processing' && (
+            <View style={{ alignItems: 'center', gap: 16, paddingTop: 16 }}>
+              <View style={styles.photoBox}>
+                <Text style={{ fontSize: 44 }}>🧾</Text>
+              </View>
+              <Text style={styles.procText}>Leyendo boleta...</Text>
+            </View>
+          )}
+
+          {tab === 'foto' && photoState === 'done' && (
+            <View style={{ gap: 14, width: '100%' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <View style={styles.checkPill}>
+                  <Text style={{ color: FC.green, fontSize: 14, fontWeight: '700' }}>✓</Text>
+                </View>
+                <Text style={styles.parsedTitle}>Boleta leída</Text>
+              </View>
+              <View style={styles.parsedCard}>
+                <Text style={styles.parsedSublabel}>Detectado:</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, marginBottom: 4 }}>
+                  <Text style={styles.parsedCurrency}>S/</Text>
+                  <Text style={styles.parsedAmount}>45.00</Text>
+                </View>
+                <Text style={styles.parsedNote}>Proveedor · miércoles 30 abr</Text>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <Pressable onPress={() => setPhotoState('idle')} style={styles.secondaryBtn}>
+                  <Text style={styles.secondaryBtnText}>Otra foto</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => onSave({ type: ENTRY_TYPES[3], amount: '45', note: 'Proveedor' })}
+                  style={styles.primaryBtn}
+                >
+                  <Text style={styles.primaryBtnText}>Guardar</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
+        </ScrollView>
+      </Animated.View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(15,20,25,0.45)',
+  },
+  sheet: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    maxHeight: '92%',
+    backgroundColor: FC.bg,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    shadowColor: '#000',
+    shadowOpacity: 0.18,
+    shadowRadius: 30,
+    shadowOffset: { width: 0, height: -8 },
+    elevation: 20,
+  },
+  handleRow: { alignItems: 'center', paddingVertical: 10 },
+  handle: { width: 36, height: 4, borderRadius: 999, backgroundColor: FC.border },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingBottom: 10,
+  },
+  title: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: FC.ink,
+    letterSpacing: -0.4,
+  },
+  closeBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 999,
+    backgroundColor: FC.borderSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: 20,
+    paddingBottom: 14,
+  },
+  tabBtn: {
+    flex: 1,
+    paddingVertical: 9,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    alignItems: 'center',
+  },
+  tabLabel: { fontSize: 13, fontWeight: '600' },
+  ringRdy: {
+    position: 'absolute',
+    width: 110,
+    height: 110,
+    borderRadius: 55,
+    borderWidth: 2,
+    borderColor: FC.orange,
+  },
+  micRdy: {
+    width: 92,
+    height: 92,
+    borderRadius: 46,
+    backgroundColor: FC.orange,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: FC.orange,
+    shadowOpacity: 0.6,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 10,
+  },
+  bigTitle: { fontSize: 17, fontWeight: '700', color: FC.ink, letterSpacing: -0.4, marginBottom: 4 },
+  bigSub: { fontSize: 13, color: FC.inkSoft, fontWeight: '500' },
+  examplesCard: {
+    width: '100%',
+    backgroundColor: '#fff',
+    borderRadius: 18,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderWidth: 1.5,
+    borderColor: FC.border,
+  },
+  examplesTitle: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: FC.inkMuted,
+    letterSpacing: 0.6,
+    marginBottom: 10,
+  },
+  exampleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 7,
+  },
+  exampleText: {
+    fontSize: 13,
+    fontStyle: 'italic',
+    color: FC.inkSoft,
+    fontWeight: '500',
+  },
+  manualLink: { paddingTop: 4 },
+  manualLinkText: { fontSize: 13, color: FC.inkSoft, fontWeight: '600' },
+  listenCircle: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    backgroundColor: FC.orange,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: FC.orange,
+    shadowOpacity: 0.3,
+    shadowRadius: 16,
+    elevation: 8,
+  },
+  stopBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 24,
+    height: 44,
+    borderRadius: 999,
+    backgroundColor: '#fff',
+    borderWidth: 1.5,
+    borderColor: FC.border,
+  },
+  stopSquare: { width: 11, height: 11, borderRadius: 3, backgroundColor: FC.red },
+  stopText: { fontSize: 13, fontWeight: '600', color: FC.ink },
+  procCircle: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: FC.greenTint,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  spinner: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 3,
+    borderColor: FC.border,
+    borderTopColor: FC.green,
+  },
+  procText: { fontSize: 16, fontWeight: '600', color: FC.ink, letterSpacing: -0.3 },
+  checkPill: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: FC.greenTint,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  parsedTitle: { fontSize: 14, fontWeight: '700', color: FC.ink },
+  parsedSub: { fontSize: 12, color: FC.inkSoft, fontWeight: '500' },
+  parsedCard: {
+    backgroundColor: '#fff',
+    borderRadius: 20,
+    padding: 18,
+    borderWidth: 2,
+    borderColor: FC.green,
+  },
+  parsedHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 14,
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: FC.borderSoft,
+  },
+  parsedEmoji: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: FC.greenTint,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  parsedLabel: { fontSize: 15, fontWeight: '700', color: FC.ink, letterSpacing: -0.2 },
+  parsedSublabel: { fontSize: 12, color: FC.inkSoft, fontWeight: '500', marginBottom: 8 },
+  parsedCurrency: { fontSize: 18, fontWeight: '600', color: FC.inkSoft },
+  parsedAmount: { fontSize: 46, fontWeight: '700', color: FC.green, letterSpacing: -1.6, lineHeight: 48 },
+  parsedNote: { fontSize: 13, color: FC.inkSoft, fontWeight: '500' },
+  secondaryBtn: {
+    flex: 1,
+    height: 50,
+    borderRadius: 14,
+    backgroundColor: '#fff',
+    borderWidth: 1.5,
+    borderColor: FC.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryBtnText: { fontSize: 13, fontWeight: '600', color: FC.ink },
+  primaryBtn: {
+    flex: 2,
+    height: 50,
+    borderRadius: 14,
+    backgroundColor: FC.green,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primaryBtnText: { fontSize: 14, fontWeight: '700', color: '#fff' },
+  editManual: {
+    fontSize: 12,
+    color: FC.inkMuted,
+    fontWeight: '600',
+    textAlign: 'center',
+    textDecorationLine: 'underline',
+  },
+  photoCard: {
+    width: '100%',
+    borderWidth: 2,
+    borderColor: FC.border,
+    borderStyle: 'dashed',
+    borderRadius: 20,
+    paddingVertical: 32,
+    paddingHorizontal: 20,
+    alignItems: 'center',
+    gap: 14,
+    backgroundColor: '#fff',
+  },
+  photoIcon: {
+    width: 68,
+    height: 68,
+    borderRadius: 20,
+    backgroundColor: FC.greenTint,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoCaption: { fontSize: 12, color: FC.inkMuted, fontWeight: '500' },
+  errorBox: {
+    width: '100%',
+    backgroundColor: '#FEF2F2',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  errorText: { fontSize: 13, color: FC.red, fontWeight: '500', textAlign: 'center' },
+  interimText: {
+    fontSize: 13,
+    color: FC.inkSoft,
+    fontStyle: 'italic',
+    fontWeight: '500',
+    textAlign: 'center',
+    marginTop: 4,
+    paddingHorizontal: 16,
+  },
+  photoBox: {
+    width: 190,
+    height: 140,
+    borderRadius: 16,
+    backgroundColor: '#E8EDF2',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

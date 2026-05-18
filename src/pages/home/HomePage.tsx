@@ -1,0 +1,37 @@
+import { View, ScrollView, StyleSheet } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { FC } from '@shared/config';
+import { HomeHeader } from '@widgets/HomeHeader';
+import { BusinessCard, HouseholdCard, ProfitCard, QuickStats } from '@widgets/BalanceCards';
+import { ActionBar } from '@widgets/ActionBar';
+import { useUserStore } from '@entities/user';
+import { useBalanceStore } from '@entities/balance';
+import { useRegisterStore } from '@features/register-transaction';
+
+export function HomePage() {
+  const user = useUserStore((s) => s.user);
+  const balances = useBalanceStore((s) => s.balances);
+  const open = useRegisterStore((s) => s.open);
+
+  return (
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.root}>
+      <HomeHeader user={user} />
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content}>
+        <BusinessCard businessBalance={balances.business} salesToday={balances.salesToday} />
+        <HouseholdCard householdBalance={balances.household} />
+        <ProfitCard profit={balances.profit} />
+        <QuickStats />
+      </ScrollView>
+      <ActionBar onAnotar={() => open('voice')} onPhoto={() => open('photo')} />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: FC.bg },
+  content: {
+    paddingHorizontal: 18,
+    paddingBottom: 108,
+    gap: 12,
+  },
+});
