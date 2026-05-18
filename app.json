@@ -12,6 +12,8 @@
       "infoPlist": {
         "NSSpeechRecognitionUsageDescription": "FinCoach necesita reconocimiento de voz para entender lo que dices.",
         "NSMicrophoneUsageDescription": "FinCoach necesita el micrófono para registrar tus ventas y gastos por voz.",
+        "NSCameraUsageDescription": "FinCoach necesita la cámara para tomar foto a tus boletas.",
+        "NSPhotoLibraryUsageDescription": "FinCoach necesita acceso a tu galería para elegir foto de boletas.",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
@@ -22,7 +24,8 @@
         "backgroundColor": "#1B4332"
       },
       "permissions": [
-        "android.permission.RECORD_AUDIO"
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA"
       ]
     },
     "plugins": [
@@ -32,6 +35,13 @@
         {
           "microphonePermission": "FinCoach necesita el micrófono para registrar tus ventas y gastos por voz.",
           "speechRecognitionPermission": "FinCoach necesita reconocimiento de voz para entender lo que dices."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "FinCoach necesita la cámara para tomar foto a tus boletas.",
+          "photosPermission": "FinCoach necesita acceso a tu galería para elegir foto de boletas."
         }
       ]
     ],

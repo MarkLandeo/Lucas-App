@@ -1,4 +1,5 @@
-import { View, Text, TextInput, StyleSheet, ScrollView } from 'react-native';
+import { useRef, useState } from 'react';
+import { View, Text, TextInput, StyleSheet, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FC } from '@shared/config';
 import { Button } from '@shared/ui';
@@ -8,11 +9,13 @@ import { useUserStore } from '@entities/user';
 type Props = { onNext: () => void; onBack: () => void };
 
 export function Onb3Page({ onNext, onBack }: Props) {
-  const onboarding = useUserStore((s) => s.onboarding);
-  const setOnboarding = useUserStore((s) => s.setOnboarding);
-  const commit = useUserStore((s) => s.commitOnboarding);
+  const initial = useRef(useUserStore.getState().onboarding).current;
+  const setOnboarding = useUserStore.getState().setOnboarding;
+  const commit = useUserStore.getState().commitOnboarding;
+  const [capital, setCapital] = useState(initial.capital);
 
   function handleNext() {
+    setOnboarding({ capital });
     commit();
     onNext();
   }
@@ -20,37 +23,46 @@ export function Onb3Page({ onNext, onBack }: Props) {
   return (
     <SafeAreaView style={styles.root}>
       <OnbHeader step={3} onBack={onBack} />
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.body}>
-        <View>
-          <Text style={styles.title}>¿Con cuánto abriste tu negocio hoy?</Text>
-          <Text style={styles.subtitle}>
-            Eso es lo que metiste de tu bolsillo para empezar.
-          </Text>
-        </View>
-
-        <View style={styles.amountCard}>
-          <Text style={styles.eyebrow}>CAPITAL INICIAL</Text>
-          <View style={styles.amountRow}>
-            <Text style={styles.currency}>S/</Text>
-            <TextInput
-              value={onboarding.capital}
-              onChangeText={(v) => setOnboarding({ capital: v.replace(/[^0-9.]/g, '') })}
-              keyboardType="decimal-pad"
-              style={styles.amountInput}
-            />
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={styles.body}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View>
+            <Text style={styles.title}>¿Con cuánto abriste tu negocio hoy?</Text>
+            <Text style={styles.subtitle}>
+              Eso es lo que metiste de tu bolsillo para empezar.
+            </Text>
           </View>
-        </View>
 
-        <View style={styles.tip}>
-          <Text>💡</Text>
-          <Text style={styles.tipText}>Puedes cambiarlo después en tu perfil.</Text>
+          <View style={styles.amountCard}>
+            <Text style={styles.eyebrow}>CAPITAL INICIAL</Text>
+            <View style={styles.amountRow}>
+              <Text style={styles.currency}>S/</Text>
+              <TextInput
+                value={capital}
+                onChangeText={(v) => setCapital(v.replace(/[^0-9.]/g, ''))}
+                keyboardType="decimal-pad"
+                style={styles.amountInput}
+              />
+            </View>
+          </View>
+
+          <View style={styles.tip}>
+            <Text>💡</Text>
+            <Text style={styles.tipText}>Puedes cambiarlo después en tu perfil.</Text>
+          </View>
+        </ScrollView>
+        <View style={styles.footer}>
+          <Button variant="green" onPress={handleNext}>
+            ¡Listo, empezar!
+          </Button>
         </View>
-      </ScrollView>
-      <View style={styles.footer}>
-        <Button variant="green" onPress={handleNext}>
-          ¡Listo, empezar!
-        </Button>
-      </View>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

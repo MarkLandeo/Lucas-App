@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,6 +11,7 @@ import {
   Modal,
 } from 'react-native';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
+import * as ImagePicker from 'expo-image-picker';
 import { FC } from '@shared/config';
 import { MicIcon, Close } from '@shared/ui';
 import { ENTRY_TYPES, type EntryType } from '@entities/transaction';
@@ -45,6 +47,8 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
   const [phase, setPhase] = useState<Phase>('ready');
   const [parsedData, setParsedData] = useState<ParsedVoiceData | null>(null);
   const [photoState, setPhotoState] = useState<PhotoState>('idle');
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [interimText, setInterimText] = useState<string>('');
   const t1 = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -91,6 +95,8 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
       setTab(defaultTab);
       resetToReady();
       setPhotoState('idle');
+      setPhotoUri(null);
+      setPhotoError(null);
       Animated.parallel([
         Animated.timing(translateY, { toValue: 0, duration: 280, useNativeDriver: true }),
         Animated.timing(opacity, { toValue: 1, duration: 200, useNativeDriver: true }),
@@ -159,12 +165,35 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
   function handleTabSwitch(id: 'voz' | 'foto') {
     setTab(id);
     if (id === 'voz') resetToReady();
-    if (id === 'foto') setPhotoState('idle');
+    if (id === 'foto') {
+      setPhotoState('idle');
+      setPhotoUri(null);
+      setPhotoError(null);
+    }
   }
 
-  function handlePhotoSelect() {
-    setPhotoState('processing');
-    t1.current = setTimeout(() => setPhotoState('done'), 1800);
+  async function handlePhotoSelect() {
+    setPhotoError(null);
+    try {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) {
+        setPhotoError('Necesitamos permiso para usar la cámara.');
+        return;
+      }
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        quality: 0.7,
+      });
+      // Cancel from the camera UI just returns to the idle state.
+      if (result.canceled) return;
+      const uri = result.assets[0]?.uri;
+      if (!uri) return;
+      setPhotoUri(uri);
+      setPhotoState('processing');
+      t1.current = setTimeout(() => setPhotoState('done'), 1200);
+    } catch {
+      setPhotoError('No se pudo abrir la cámara. Intenta de nuevo.');
+    }
   }
 
   const ringScale = pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.45] });
@@ -339,18 +368,27 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
                 </View>
                 <View style={{ alignItems: 'center' }}>
                   <Text style={styles.bigTitle}>Sube foto de boleta</Text>
-                  <Text style={styles.bigSub}>Toca para tomar o elegir de galería</Text>
+                  <Text style={styles.bigSub}>Toca para tomar la foto</Text>
                 </View>
               </Pressable>
               <Text style={styles.photoCaption}>Leeremos el monto automáticamente</Text>
+              {photoError && (
+                <View style={styles.errorBox}>
+                  <Text style={styles.errorText}>{photoError}</Text>
+                </View>
+              )}
             </View>
           )}
 
           {tab === 'foto' && photoState === 'processing' && (
             <View style={{ alignItems: 'center', gap: 16, paddingTop: 16 }}>
-              <View style={styles.photoBox}>
-                <Text style={{ fontSize: 44 }}>🧾</Text>
-              </View>
+              {photoUri ? (
+                <Image source={{ uri: photoUri }} style={styles.photoBox} resizeMode="cover" />
+              ) : (
+                <View style={styles.photoBox}>
+                  <Text style={{ fontSize: 44 }}>🧾</Text>
+                </View>
+              )}
               <Text style={styles.procText}>Leyendo boleta...</Text>
             </View>
           )}

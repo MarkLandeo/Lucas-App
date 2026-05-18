@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FC } from '@shared/config';
@@ -9,16 +9,21 @@ import { useUserStore } from '@entities/user';
 type Props = { onNext: () => void; onBack: () => void };
 
 export function Onb1Page({ onNext, onBack }: Props) {
-  const onboarding = useUserStore((s) => s.onboarding);
-  const setOnboarding = useUserStore((s) => s.setOnboarding);
+  // Read once on mount and keep input state local so typing doesn't trigger
+  // a store update → re-render cycle that on new-arch can drop keyboard focus.
+  const initial = useRef(useUserStore.getState().onboarding).current;
+  const setOnboarding = useUserStore.getState().setOnboarding;
+  const [name, setName] = useState(initial.name);
+  const [business, setBusiness] = useState(initial.business);
   const [nameError, setNameError] = useState(false);
 
   function handleNext() {
-    if (!onboarding.name.trim()) {
+    if (!name.trim()) {
       setNameError(true);
       return;
     }
     setNameError(false);
+    setOnboarding({ name: name.trim(), business: business.trim() });
     onNext();
   }
 
@@ -32,15 +37,18 @@ export function Onb1Page({ onNext, onBack }: Props) {
         <ScrollView
           style={{ flex: 1 }}
           contentContainerStyle={styles.body}
-          keyboardShouldPersistTaps="always"
+          keyboardShouldPersistTaps="handled"
         >
           <Text style={styles.title}>Primero, cuéntanos un poco de ti</Text>
           <View style={{ gap: 18 }}>
             <View>
               <Text style={styles.label}>¿Cómo te llamas?</Text>
               <TextInput
-                value={onboarding.name}
-                onChange={(v) => { setOnboarding({ name: v }); if (v.trim()) setNameError(false); }}
+                value={name}
+                onChange={(v) => {
+                  setName(v);
+                  if (v.trim()) setNameError(false);
+                }}
                 placeholder="María Fernández"
               />
               {nameError && (
@@ -50,8 +58,8 @@ export function Onb1Page({ onNext, onBack }: Props) {
             <View>
               <Text style={styles.label}>¿Cómo se llama tu puesto o negocio?</Text>
               <TextInput
-                value={onboarding.business}
-                onChange={(v) => setOnboarding({ business: v })}
+                value={business}
+                onChange={setBusiness}
                 placeholder="Puesto Fernández"
               />
             </View>
