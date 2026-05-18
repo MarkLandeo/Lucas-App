@@ -2,27 +2,34 @@ import { ENTRY_TYPES } from '@entities/transaction';
 import type { EntryType } from '@entities/transaction';
 import type { ParsedVoiceData } from '../ui/VoiceModal';
 
+// \b no funciona con caracteres acentuados (é, í, ú), por eso normalizamos primero
+function removeAccents(s: string): string {
+  return s.normalize('NFD').replace(/[̀-ͯ]/g, '');
+}
+
 export function parseVoiceText(text: string): ParsedVoiceData | null {
   const lower = text.toLowerCase().trim();
+  const norm = removeAccents(lower);
 
   const amountMatch = lower.match(/(\d+(?:[.,]\d+)?)/);
   if (!amountMatch) return null;
   const amount = amountMatch[1].replace(',', '.');
 
   let type: EntryType;
-  if (/\b(retir[eé]|saqué|saque|para\s+(?:mi\s+)?casa|para\s+el\s+hogar)\b/.test(lower)) {
+  if (/\b(retire|saque|para\s+(mi\s+)?casa|para\s+el\s+hogar)\b/.test(norm)) {
     type = ENTRY_TYPES.find((t) => t.id === 'casa')!;
-  } else if (/\b(mercader[ií]a|mercader[ií]|stock|inventario|proveedor|repuse)\b/.test(lower)) {
+  } else if (/\b(mercaderia|mercaderi|stock|inventario|proveedor|repuse)\b/.test(norm)) {
     type = ENTRY_TYPES.find((t) => t.id === 'mercaderia')!;
-  } else if (/\b(gast[eé]|pagu[eé]|compr[eé]|gasto)\b/.test(lower)) {
+  } else if (/\b(gaste|pague|compre|gasto|pago)\b/.test(norm)) {
     type = ENTRY_TYPES.find((t) => t.id === 'gasto')!;
+  } else if (/\b(vendi|cobre|ingrese|recibi|venta)\b/.test(norm)) {
+    type = ENTRY_TYPES.find((t) => t.id === 'venta')!;
   } else {
-    // default: venta (vendí, cobré, ingresó, or unrecognized)
     type = ENTRY_TYPES.find((t) => t.id === 'venta')!;
   }
 
-  const FILLER = /\b(soles?|s\/|vendí|gasté|compré|retiré|saqué|pagué|cobré|ingresé|por|de|en|para|al|a|el|la|los|las|un|una|unos|unas|mi|me)\b/gi;
-  const note = text
+  const FILLER = /\b(soles?|vendi|gaste|compre|retire|saque|pague|cobre|ingrese|por|de|en|para|al|a|el|la|los|las|un|una|unos|unas|mi|me)\b/gi;
+  const note = removeAccents(text)
     .replace(/\d+(?:[.,]\d+)?/g, '')
     .replace(FILLER, ' ')
     .replace(/\s+/g, ' ')

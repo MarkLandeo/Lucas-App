@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FC } from '@shared/config';
 import { Button, TextInput } from '@shared/ui';
@@ -25,35 +25,44 @@ export function Onb1Page({ onNext, onBack }: Props) {
   return (
     <SafeAreaView style={styles.root}>
       <OnbHeader step={1} onBack={onBack} />
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        <Text style={styles.title}>Primero, cuéntanos un poco de ti</Text>
-        <View style={{ gap: 18 }}>
-          <View>
-            <Text style={styles.label}>¿Cómo te llamas?</Text>
-            <TextInput
-              value={onboarding.name}
-              onChange={(v) => { setOnboarding({ name: v }); if (v.trim()) setNameError(false); }}
-              placeholder="María Fernández"
-            />
-            {nameError && (
-              <Text style={styles.errorText}>Por favor ingresa tu nombre para continuar</Text>
-            )}
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={styles.body}
+          keyboardShouldPersistTaps="always"
+        >
+          <Text style={styles.title}>Primero, cuéntanos un poco de ti</Text>
+          <View style={{ gap: 18 }}>
+            <View>
+              <Text style={styles.label}>¿Cómo te llamas?</Text>
+              <TextInput
+                value={onboarding.name}
+                onChange={(v) => { setOnboarding({ name: v }); if (v.trim()) setNameError(false); }}
+                placeholder="María Fernández"
+              />
+              {nameError && (
+                <Text style={styles.errorText}>Por favor ingresa tu nombre para continuar</Text>
+              )}
+            </View>
+            <View>
+              <Text style={styles.label}>¿Cómo se llama tu puesto o negocio?</Text>
+              <TextInput
+                value={onboarding.business}
+                onChange={(v) => setOnboarding({ business: v })}
+                placeholder="Puesto Fernández"
+              />
+            </View>
           </View>
-          <View>
-            <Text style={styles.label}>¿Cómo se llama tu puesto o negocio?</Text>
-            <TextInput
-              value={onboarding.business}
-              onChange={(v) => setOnboarding({ business: v })}
-              placeholder="Puesto Fernández"
-            />
-          </View>
+        </ScrollView>
+        <View style={styles.footer}>
+          <Button variant="green" onPress={handleNext}>
+            Siguiente
+          </Button>
         </View>
-      </ScrollView>
-      <View style={styles.footer}>
-        <Button variant="green" onPress={handleNext}>
-          Siguiente
-        </Button>
-      </View>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

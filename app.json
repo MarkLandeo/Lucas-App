@@ -8,13 +8,22 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.fincoach.app"
+      "bundleIdentifier": "com.fincoach.app",
+      "infoPlist": {
+        "NSSpeechRecognitionUsageDescription": "FinCoach necesita reconocimiento de voz para entender lo que dices.",
+        "NSMicrophoneUsageDescription": "FinCoach necesita el micrófono para registrar tus ventas y gastos por voz.",
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.fincoach.app",
+      "softwareKeyboardLayoutMode": "pan",
       "adaptiveIcon": {
         "backgroundColor": "#1B4332"
-      }
+      },
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "plugins": [
       "expo-asset",
@@ -25,6 +34,17 @@
           "speechRecognitionPermission": "FinCoach necesita reconocimiento de voz para entender lo que dices."
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "503cc302-902c-45af-bb41-413edfd575d6"
+      }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/503cc302-902c-45af-bb41-413edfd575d6"
+    }
   }
 }
