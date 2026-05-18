@@ -20,6 +20,7 @@ export function FilterPills({ active, onChange }: Props) {
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
+      style={styles.scroll}
       contentContainerStyle={styles.row}
     >
       {FILTERS.map((f) => {
@@ -45,16 +46,22 @@ export function FilterPills({ active, onChange }: Props) {
 }
 
 const styles = StyleSheet.create({
+  scroll: {
+    flexGrow: 0,
+    flexShrink: 0,
+  },
   row: {
     paddingHorizontal: 18,
     paddingBottom: 12,
     gap: 8,
+    alignItems: 'center',
   },
   pill: {
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 999,
     borderWidth: 1.5,
+    alignSelf: 'center',
   },
   label: {
     fontSize: 13,

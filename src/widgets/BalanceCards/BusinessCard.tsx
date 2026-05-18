@@ -15,7 +15,14 @@ export function BusinessCard({ businessBalance, salesToday }: Props) {
       </View>
       <View style={styles.amountRow}>
         <Text style={styles.currency}>S/</Text>
-        <Text style={styles.amount}>{businessBalance.toFixed(2)}</Text>
+        <Text
+          style={styles.amount}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.6}
+        >
+          {businessBalance.toFixed(2)}
+        </Text>
       </View>
       <View style={styles.pill}>
         <ArrowUp size={10} color="#fff" />
@@ -63,6 +70,7 @@ const styles = StyleSheet.create({
     alignItems: 'baseline',
     gap: 4,
     marginBottom: 12,
+    paddingRight: 16,
   },
   currency: {
     fontSize: 18,
@@ -70,6 +78,7 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.7)',
   },
   amount: {
+    flexShrink: 1,
     fontSize: 44,
     fontWeight: '700',
     color: '#fff',
