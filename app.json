@@ -43,7 +43,8 @@
           "cameraPermission": "FinCoach necesita la cámara para tomar foto a tus boletas.",
           "photosPermission": "FinCoach necesita acceso a tu galería para elegir foto de boletas."
         }
-      ]
+      ],
+      "./plugins/with-gradle-ci"
     ],
     "extra": {
       "eas": {
