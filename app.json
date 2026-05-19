@@ -3,6 +3,7 @@
     "name": "FinCoach",
     "slug": "fincoach",
     "version": "1.0.0",
+    "scheme": "fincoach",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
@@ -44,7 +45,8 @@
           "photosPermission": "FinCoach necesita acceso a tu galería para elegir foto de boletas."
         }
       ],
-      "./plugins/with-gradle-ci"
+      "./plugins/with-gradle-ci",
+      "./plugins/with-android-app-actions"
     ],
     "extra": {
       "eas": {

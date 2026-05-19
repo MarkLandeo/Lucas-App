@@ -4,6 +4,10 @@ import type { EntryType } from '@entities/transaction';
 export type ModalStep = null | 'voice' | 1 | 2 | 'confirm';
 export type VoiceTab = 'voz' | 'foto';
 
+export type OpenOptions = {
+  entryType?: EntryType | null;
+};
+
 type RegisterState = {
   step: ModalStep;
   voiceDefaultTab: VoiceTab;
@@ -11,7 +15,7 @@ type RegisterState = {
   amount: string;
   note: string;
   method: 'voz' | 'teclear' | 'foto';
-  open: (mode: 'voice' | 'manual' | 'photo') => void;
+  open: (mode: 'voice' | 'manual' | 'photo', opts?: OpenOptions) => void;
   close: () => void;
   setStep: (s: ModalStep) => void;
   setEntryType: (t: EntryType | null) => void;
@@ -27,13 +31,14 @@ export const useRegisterStore = create<RegisterState>((set) => ({
   amount: '',
   note: '',
   method: 'voz',
-  open: (mode) => {
+  open: (mode, opts) => {
+    const entryType = opts?.entryType ?? null;
     if (mode === 'manual') {
-      set({ step: 1, entryType: null, amount: '', note: '', method: 'voz' });
+      set({ step: 1, entryType, amount: '', note: '', method: 'voz' });
     } else if (mode === 'photo') {
-      set({ step: 'voice', voiceDefaultTab: 'foto', entryType: null, amount: '', note: '' });
+      set({ step: 'voice', voiceDefaultTab: 'foto', entryType, amount: '', note: '' });
     } else {
-      set({ step: 'voice', voiceDefaultTab: 'voz', entryType: null, amount: '', note: '' });
+      set({ step: 'voice', voiceDefaultTab: 'voz', entryType, amount: '', note: '' });
     }
   },
   close: () => set({ step: null }),
