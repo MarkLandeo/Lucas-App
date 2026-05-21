@@ -14,10 +14,12 @@ export type RootStackParamList = {
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
-export function RootNavigator() {
+type Props = { initialRouteName?: keyof RootStackParamList };
+
+export function RootNavigator({ initialRouteName = 'Splash' }: Props) {
   return (
     <Stack.Navigator
-      initialRouteName="Splash"
+      initialRouteName={initialRouteName}
       screenOptions={{
         headerShown: false,
         contentStyle: { backgroundColor: FC.bg },

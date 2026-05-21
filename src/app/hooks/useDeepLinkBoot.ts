@@ -27,9 +27,13 @@ function dispatch(action: RegisterAction) {
   useRegisterStore.getState().open('voice', entryType ? { entryType } : undefined);
 }
 
-export function useDeepLinkBoot() {
+export function useDeepLinkBoot(enabled: boolean) {
   useEffect(() => {
+    if (!enabled) return;
+    let active = true;
+
     Linking.getInitialURL().then((url) => {
+      if (!active) return;
       const action = parseRegisterUrl(url);
       if (action) dispatch(action);
     });
@@ -39,6 +43,9 @@ export function useDeepLinkBoot() {
       if (action) dispatch(action);
     });
 
-    return () => sub.remove();
-  }, []);
+    return () => {
+      active = false;
+      sub.remove();
+    };
+  }, [enabled]);
 }

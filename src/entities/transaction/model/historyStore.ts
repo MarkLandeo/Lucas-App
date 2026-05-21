@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+import { persist, createJSONStorage } from 'zustand/middleware';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { EntryTypeId } from './types';
 
 export type Transaction = {
@@ -21,14 +23,23 @@ function nextId() {
   return `${Date.now()}-${counter}`;
 }
 
-export const useHistoryStore = create<HistoryState>((set) => ({
-  transactions: [],
-  addTransaction: (t) =>
-    set((s) => ({
-      transactions: [
-        { id: nextId(), timestamp: t.timestamp ?? Date.now(), ...t },
-        ...s.transactions,
-      ],
-    })),
-  clear: () => set({ transactions: [] }),
-}));
+export const useHistoryStore = create<HistoryState>()(
+  persist(
+    (set) => ({
+      transactions: [],
+      addTransaction: (t) =>
+        set((s) => ({
+          transactions: [
+            { id: nextId(), timestamp: t.timestamp ?? Date.now(), ...t },
+            ...s.transactions,
+          ],
+        })),
+      clear: () => set({ transactions: [] }),
+    }),
+    {
+      name: 'fincoach-history',
+      storage: createJSONStorage(() => AsyncStorage),
+      partialize: (s) => ({ transactions: s.transactions }),
+    },
+  ),
+);

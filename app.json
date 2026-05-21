@@ -6,6 +6,7 @@
     "scheme": "fincoach",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": false,
@@ -22,6 +23,7 @@
       "package": "com.fincoach.app",
       "softwareKeyboardLayoutMode": "pan",
       "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#1B4332"
       },
       "permissions": [
