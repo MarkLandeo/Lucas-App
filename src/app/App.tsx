@@ -9,6 +9,7 @@ import { RootNavigator } from './navigation/RootNavigator';
 import { RegisterFlow } from '@features/register-transaction';
 import { useDeepLinkBoot } from './hooks/useDeepLinkBoot';
 import { useHydration } from './hooks/useHydration';
+import { useWakeWord } from './hooks/useWakeWord';
 
 export default function App() {
   const hydrated = useHydration();
@@ -17,6 +18,9 @@ export default function App() {
   // Only honor register shortcuts once the session is restored and set up,
   // so the voice modal never opens on top of the splash/onboarding.
   useDeepLinkBoot(hydrated && onboardingDone);
+
+  // Start/stop the always-on "FinCoach" listener per the user's opt-in setting.
+  useWakeWord(hydrated && onboardingDone);
 
   if (!hydrated) {
     return <View style={{ flex: 1, backgroundColor: FC.bg }} />;

@@ -28,7 +28,10 @@
       },
       "permissions": [
         "android.permission.RECORD_AUDIO",
-        "android.permission.CAMERA"
+        "android.permission.CAMERA",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+        "android.permission.POST_NOTIFICATIONS"
       ]
     },
     "plugins": [
@@ -47,8 +50,16 @@
           "photosPermission": "FinCoach necesita acceso a tu galería para elegir foto de boletas."
         }
       ],
+      [
+        "react-native-vosk",
+        {
+          "models": ["./models/model-es"],
+          "iOSMicrophonePermission": "FinCoach necesita el micrófono para escucharte registrar ventas y gastos por voz."
+        }
+      ],
       "./plugins/with-gradle-ci",
-      "./plugins/with-android-app-actions"
+      "./plugins/with-android-app-actions",
+      "./plugins/with-foreground-mic-service"
     ],
     "extra": {
       "eas": {

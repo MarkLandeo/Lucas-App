@@ -38,6 +38,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Fetch Vosk Spanish model
+        run: npm run model:fetch
+
       - name: Build APK locally
         run: eas build --local --non-interactive --platform android --profile preview --output ${{ github.workspace }}/fincoach-preview.apk
 

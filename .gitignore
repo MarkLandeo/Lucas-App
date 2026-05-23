@@ -20,6 +20,9 @@ ios/
 *.apk
 *.aab
 
+# Vosk speech model (fetched via `npm run model:fetch`, ~40MB, not committed)
+models/
+
 # IDE
 .vscode/
 .idea/

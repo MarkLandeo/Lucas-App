@@ -1,9 +1,10 @@
-import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet, Switch } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FC } from '@shared/config';
 import { ChevronRight } from '@shared/ui';
 import { ScreenHeader } from '@widgets/ScreenHeader';
 import { useUserStore } from '@entities/user';
+import { useWakeWordStore } from '@features/voice-wakeword';
 
 function ProfileRow({ icon, title, last }: { icon: string; title: string; last?: boolean }) {
   return (
@@ -22,6 +23,8 @@ function ProfileRow({ icon, title, last }: { icon: string; title: string; last?:
 
 export function PerfilPage() {
   const user = useUserStore((s) => s.user);
+  const wakeEnabled = useWakeWordStore((s) => s.enabled);
+  const setWakeEnabled = useWakeWordStore((s) => s.setEnabled);
   const initials = user.name
     .split(' ')
     .map((s) => s[0])
@@ -71,6 +74,22 @@ export function PerfilPage() {
             <Text style={styles.statEyebrow}>DÍAS REGISTRANDO</Text>
             <Text style={[styles.statValue, { color: FC.green, fontSize: 22 }]}>23</Text>
           </View>
+        </View>
+
+        <View style={styles.voiceCard}>
+          <Text style={styles.voiceIcon}>🎙️</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.voiceTitle}>Escuchar "FinCoach"</Text>
+            <Text style={styles.voiceSub}>
+              Registra ventas por voz aunque la app esté minimizada
+            </Text>
+          </View>
+          <Switch
+            value={wakeEnabled}
+            onValueChange={setWakeEnabled}
+            trackColor={{ false: FC.border, true: FC.green }}
+            thumbColor="#fff"
+          />
         </View>
 
         <View style={styles.menuCard}>
@@ -180,6 +199,30 @@ const styles = StyleSheet.create({
     color: FC.ink,
     marginTop: 4,
     letterSpacing: -0.3,
+  },
+  voiceCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#fff',
+    borderRadius: 18,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderWidth: 1.5,
+    borderColor: FC.border,
+  },
+  voiceIcon: { fontSize: 22, width: 28, textAlign: 'center' },
+  voiceTitle: {
+    fontSize: 14.5,
+    color: FC.ink,
+    fontWeight: '600',
+    letterSpacing: -0.2,
+  },
+  voiceSub: {
+    fontSize: 12,
+    color: FC.inkSoft,
+    fontWeight: '500',
+    marginTop: 2,
   },
   menuCard: {
     backgroundColor: '#fff',
