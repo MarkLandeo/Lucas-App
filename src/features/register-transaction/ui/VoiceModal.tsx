@@ -61,42 +61,10 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
   const [interimText, setInterimText] = useState<string>('');
   const t1 = useRef<ReturnType<typeof setTimeout> | null>(null);
   const t2 = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Recovery timers so the modal never gets stuck "Escuchando..." or
-  // "Procesando..." when the speech engine returns nothing (no network, the
-  // Spanish pack isn't installed, or the device has no recognition service).
-  const watchdog = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const phaseRef = useRef<Phase>('ready');
-  const heardSomething = useRef(false);
-
-  useEffect(() => {
-    phaseRef.current = phase;
-  }, [phase]);
-
-  function clearWatchdog() {
-    if (watchdog.current) {
-      clearTimeout(watchdog.current);
-      watchdog.current = null;
-    }
-  }
-
-  // Arm a timer that brings us back to "ready" with a helpful message if the
-  // expected event never arrives within `ms`.
-  function armWatchdog(ms: number, message: string) {
-    clearWatchdog();
-    watchdog.current = setTimeout(() => {
-      if (phaseRef.current === 'listening' || phaseRef.current === 'processing') {
-        setVoiceError(message);
-        setPhase('ready');
-        setInterimText('');
-      }
-    }, ms);
-  }
 
   useSpeechRecognitionEvent('result', (event) => {
     const transcript = event.results[0]?.transcript ?? '';
-    heardSomething.current = true;
     if (event.isFinal) {
-      clearWatchdog();
       setInterimText('');
       setPhase('processing');
       const parsed = parseVoiceText(transcript);
@@ -113,19 +81,16 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
   });
 
   useSpeechRecognitionEvent('error', (event) => {
-    clearWatchdog();
-    setVoiceError(event.message ?? 'No se pudo escuchar. Intenta de nuevo o teclea el monto.');
+    setVoiceError(event.message ?? 'No se pudo escuchar. Intenta de nuevo.');
     setPhase('ready');
     setInterimText('');
   });
 
   useSpeechRecognitionEvent('end', () => {
-    // The engine stopped. If we were still listening, give the final result a
-    // brief moment to arrive; if it doesn't, the watchdog recovers us.
-    if (phaseRef.current === 'listening') {
-      setPhase('processing');
-      armWatchdog(3500, 'No te entendí bien. Vuelve a intentar o teclea el monto.');
-    }
+    // When the engine stops on its own, move to "Procesando" so the final result
+    // (which can arrive right after) is what decides the outcome — we never
+    // override it with a timeout, which is what was wrongly rejecting good voice.
+    setPhase((p) => (p === 'listening' ? 'processing' : p));
   });
 
   // Pulse animation for ready mic
@@ -155,7 +120,6 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
     return () => {
       if (t1.current) clearTimeout(t1.current);
       if (t2.current) clearTimeout(t2.current);
-      clearWatchdog();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, defaultTab]);
@@ -181,7 +145,6 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
   function resetToReady() {
     if (t1.current) clearTimeout(t1.current);
     if (t2.current) clearTimeout(t2.current);
-    clearWatchdog();
     ExpoSpeechRecognitionModule.abort();
     setPhase('ready');
     setParsedData(null);
@@ -193,7 +156,6 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
     if (phase !== 'ready') return;
     setVoiceError(null);
     setInterimText('');
-    heardSomething.current = false;
     try {
       const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
       if (!permission.granted) {
@@ -202,17 +164,6 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
       }
       ExpoSpeechRecognitionModule.start({ lang: 'es-PE', interimResults: true, continuous: false });
       setPhase('listening');
-      // Recover if the engine never delivers a single word (e.g. no recognition
-      // service / Spanish pack), so we don't sit forever on "Escuchando...".
-      clearWatchdog();
-      watchdog.current = setTimeout(() => {
-        if (phaseRef.current === 'listening' && !heardSomething.current) {
-          ExpoSpeechRecognitionModule.abort();
-          setVoiceError('No escuchamos nada. Acerca el teléfono y habla claro, o teclea el monto.');
-          setPhase('ready');
-          setInterimText('');
-        }
-      }, 12000);
     } catch {
       setVoiceError('No se pudo iniciar el micrófono. Intenta de nuevo.');
     }
@@ -221,7 +172,6 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
   function stopListening() {
     ExpoSpeechRecognitionModule.stop();
     setPhase('processing');
-    armWatchdog(3500, 'No te entendí bien. Vuelve a intentar o teclea el monto.');
   }
 
   function handleTabSwitch(id: 'voz' | 'foto') {

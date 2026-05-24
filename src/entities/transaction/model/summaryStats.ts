@@ -29,6 +29,60 @@ export function useDaysActive(): number {
   }, [transactions]);
 }
 
+export type ScoreData = {
+  score: number; // 0–100, starts at 0 for a brand-new user
+  daysActive: number;
+  totalTx: number;
+  hasVentas: boolean;
+  hasGastos: boolean; // business expenses (gasto or mercadería)
+  separatesHousehold: boolean; // moved money to/from the home wallet
+  activeLast7: number; // distinct active days in the last 7
+};
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * A transparent 0–100 score derived entirely from the user's own history, so a
+ * brand-new user starts at 0 (no more hard-coded 68) and it climbs with real,
+ * consistent use. The five components reward what we actually coach:
+ *   constancy (35) · how much they record (20) · recording expenses, not just
+ *   sales (15) · separating business vs. home (10) · being active this week (20).
+ */
+export function useScore(): ScoreData {
+  const transactions = useHistoryStore((s) => s.transactions);
+  return useMemo(() => {
+    const now = Date.now();
+    const days = new Set<string>();
+    const recentDays = new Set<string>();
+    let hasVentas = false;
+    let hasGastos = false;
+    let separatesHousehold = false;
+
+    for (const tx of transactions) {
+      days.add(dayKey(tx.timestamp));
+      if (now - tx.timestamp <= WEEK_MS) recentDays.add(dayKey(tx.timestamp));
+      if (tx.type === 'venta') hasVentas = true;
+      else if (tx.type === 'gasto' || tx.type === 'mercaderia') hasGastos = true;
+      if (tx.type === 'casa' || tx.type === 'gasto_casa') separatesHousehold = true;
+    }
+
+    const daysActive = days.size;
+    const totalTx = transactions.length;
+    const activeLast7 = recentDays.size;
+
+    let s = 0;
+    s += Math.min(daysActive / 30, 1) * 35; // 30+ active days = full constancy
+    s += Math.min(totalTx / 20, 1) * 20; // 20+ records = full volume
+    if (hasVentas && hasGastos) s += 15;
+    else if (hasVentas || hasGastos) s += 7;
+    if (separatesHousehold) s += 10;
+    s += Math.min(activeLast7 / 5, 1) * 20; // active 5 of last 7 days = full
+
+    const score = Math.max(0, Math.min(100, Math.round(s)));
+    return { score, daysActive, totalTx, hasVentas, hasGastos, separatesHousehold, activeLast7 };
+  }, [transactions]);
+}
+
 export type HouseholdStats = {
   monthWithdrawn: number; // money moved INTO the home wallet this month (casa)
   monthSpent: number; // money spent FROM the home wallet this month (gasto_casa)

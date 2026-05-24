@@ -33,7 +33,16 @@ let runnerRegistered = false;
 let listeners: Sub[] = [];
 let modelLoaded = false;
 let running = false;
+// Whether the active recognizer uses the constrained grammar. Flipped to false
+// when grammar start fails and we fall back to open recognition, so restarts
+// keep using the mode that actually worked.
+let useGrammar = true;
 let stopForegroundTask: (() => void) | null = null;
+
+function errText(err: unknown): string {
+  const m = err instanceof Error ? err.message : String(err);
+  return m ? m.slice(0, 140) : 'Error desconocido.';
+}
 
 function isSupported(): boolean {
   return Platform.OS === 'android';
@@ -95,21 +104,46 @@ export function registerWakeWordRunner(): void {
 
 async function startRecognizer(): Promise<void> {
   const V = vosk();
+
+  // 1) Load the model. This is the step most likely to fail: the ~40MB model
+  // must have been bundled into the APK assets by the react-native-vosk plugin.
+  // Report the real error so an on-device test tells us exactly what's wrong.
   try {
     if (!modelLoaded) {
       await V.loadModel(MODEL_NAME);
       modelLoaded = true;
     }
-    attachListeners();
-    await V.start({ grammar: VOSK_GRAMMAR });
-    running = true;
   } catch (err) {
     running = false;
     // eslint-disable-next-line no-console
-    console.warn('[wakeword] recognizer failed to start:', err);
-    // The "escuchando" notification is already up, so a silent failure looks like
-    // it's working but isn't. Tell the user so they can retry / report it.
-    await notifyError();
+    console.warn('[wakeword] loadModel failed:', err);
+    await notifyError(`No encontré el modelo de voz. (${errText(err)})`);
+    return;
+  }
+
+  attachListeners();
+
+  // 2) Start recognizing. Prefer the constrained grammar (lighter on battery),
+  // but if the engine rejects it — e.g. a grammar word is outside the model's
+  // vocabulary, which makes start() throw on some builds — fall back to open
+  // recognition so the listener still works instead of failing outright.
+  try {
+    await V.start({ grammar: VOSK_GRAMMAR });
+    useGrammar = true;
+    running = true;
+  } catch (errGrammar) {
+    // eslint-disable-next-line no-console
+    console.warn('[wakeword] grammar start failed, retrying open:', errGrammar);
+    try {
+      await V.start({});
+      useGrammar = false;
+      running = true;
+    } catch (errOpen) {
+      running = false;
+      // eslint-disable-next-line no-console
+      console.warn('[wakeword] start failed:', errOpen);
+      await notifyError(`No pude iniciar el micrófono. (${errText(errOpen)})`);
+    }
   }
 }
 
@@ -151,7 +185,7 @@ async function restartSoon(): Promise<void> {
     restartTimer = null;
     if (!running) return;
     try {
-      await vosk().start({ grammar: VOSK_GRAMMAR });
+      await vosk().start(useGrammar ? { grammar: VOSK_GRAMMAR } : {});
     } catch {
       /* will retry on next event */
     }
@@ -212,7 +246,7 @@ async function notifyHeard(phrase: string): Promise<void> {
   }
 }
 
-async function notifyError(): Promise<void> {
+async function notifyError(detail?: string): Promise<void> {
   try {
     const { default: notifee, AndroidImportance } = notifeeApi();
     const channelId = await notifee.createChannel({
@@ -222,7 +256,7 @@ async function notifyError(): Promise<void> {
     });
     await notifee.displayNotification({
       title: '⚠️ No pude activar la escucha por voz',
-      body: 'Apaga y vuelve a encender "Escuchar FinCoach" en Perfil.',
+      body: detail ?? 'Apaga y vuelve a encender "Escuchar FinCoach" en Perfil.',
       android: {
         channelId,
         smallIcon: 'ic_launcher',

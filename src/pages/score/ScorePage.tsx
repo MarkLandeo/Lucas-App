@@ -5,7 +5,7 @@ import { CheckSmall, WarningCircle } from '@shared/ui';
 import { ScreenHeader } from '@widgets/ScreenHeader';
 import { ScoreRing } from '@widgets/ScoreRing';
 import { LinearGradient } from '@widgets/BalanceCards';
-import { useDaysActive } from '@entities/transaction';
+import { useScore } from '@entities/transaction';
 
 type FactorProps = { ok?: boolean; warn?: boolean; children: React.ReactNode };
 
@@ -32,8 +32,7 @@ function ScoreFactor({ ok, warn, children }: FactorProps) {
 }
 
 export function ScorePage() {
-  const daysActive = useDaysActive();
-  const score = 68;
+  const { score, daysActive, hasGastos, separatesHousehold } = useScore();
   const level =
     score >= 91
       ? { label: 'Excelente', emoji: '⭐' }
@@ -82,9 +81,25 @@ export function ScorePage() {
               <>Aún no has anotado ningún día</>
             )}
           </ScoreFactor>
-          <ScoreFactor ok>Separas bien tu caja del negocio y de tu casa</ScoreFactor>
-          <ScoreFactor warn>
-            Te falta anotar más <Text style={styles.bold}>gastos del negocio</Text>
+          <ScoreFactor ok={separatesHousehold} warn={!separatesHousehold}>
+            {separatesHousehold ? (
+              <>Separas bien tu caja del negocio y de tu casa</>
+            ) : (
+              <>
+                Separa tu caja del negocio y de tu <Text style={styles.bold}>casa</Text>
+              </>
+            )}
+          </ScoreFactor>
+          <ScoreFactor ok={hasGastos} warn={!hasGastos}>
+            {hasGastos ? (
+              <>
+                Anotas tus <Text style={styles.bold}>gastos del negocio</Text>
+              </>
+            ) : (
+              <>
+                Te falta anotar más <Text style={styles.bold}>gastos del negocio</Text>
+              </>
+            )}
           </ScoreFactor>
         </View>
 
