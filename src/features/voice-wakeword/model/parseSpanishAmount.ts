@@ -24,42 +24,100 @@ const HUNDREDS: Record<string, number> = {
   ochocientos: 800, novecientos: 900,
 };
 
+// "veinte soles", "100 sol" — the currency word marks the real amount, so a
+// number right before it wins over stray numbers elsewhere in the phrase.
+const SOL_RE = /^sol(es)?$/;
+
 function stripAccents(s: string): string {
   return s.normalize('NFD').replace(/[̀-ͯ]/g, '');
 }
 
+// Magnitude of a number word, used to group spoken numbers correctly: a Spanish
+// number is written in strictly *descending* magnitude ("ciento veinticinco" =
+// 100 > 25). When that order breaks ("dieciseis cinco"), the second word starts
+// a new, separate number instead of being wrongly added to the first.
+function scaleOf(tok: string): number {
+  if (tok === 'mil') return 4;
+  if (tok in HUNDREDS) return 3;
+  if (tok in TENS) return 2;
+  if (tok in UNITS) return 1;
+  return 0; // not a number word
+}
+
+type Found = { value: number; nearSol: boolean };
+
 /**
  * Returns the numeric amount found in a Spanish phrase, or null if none.
- * Prefers explicit digits ("20"); otherwise sums the number words.
+ *
+ * Earlier this summed EVERY number word in the sentence, so "vendí un pantalón
+ * por cien" became 101 (the article "un") and "dieciséis cinco" became 21. Now
+ * it collects each distinct spoken number separately and picks the best one:
+ * the number said right before "soles" wins; otherwise the largest (the amount
+ * is almost always the biggest number in a short command, and an article "un"
+ * = 1 loses).
  */
 export function parseSpanishAmount(text: string): number | null {
-  const digit = text.match(/\d+(?:[.,]\d+)?/);
-  if (digit) return parseFloat(digit[0].replace(',', '.'));
-
   const tokens = stripAccents(text.toLowerCase()).split(/\s+/).filter(Boolean);
-  let total = 0;
-  let current = 0;
-  let matched = false;
 
-  for (const tok of tokens) {
-    if (tok === 'y') continue;
-    if (tok === 'mil') {
-      current = current === 0 ? 1 : current;
-      total += current * 1000;
-      current = 0;
-      matched = true;
-    } else if (tok in HUNDREDS) {
-      current += HUNDREDS[tok];
-      matched = true;
-    } else if (tok in TENS) {
-      current += TENS[tok];
-      matched = true;
-    } else if (tok in UNITS) {
-      current += UNITS[tok];
-      matched = true;
+  const numbers: Found[] = [];
+  let cur = 0;
+  let started = false;
+  let lastScale = Infinity;
+
+  function flush(nearSol: boolean) {
+    if (started) {
+      numbers.push({ value: cur, nearSol });
+      cur = 0;
+      started = false;
+      lastScale = Infinity;
     }
   }
 
-  if (!matched) return null;
-  return total + current;
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    const next = tokens[i + 1] ?? '';
+    const solNext = SOL_RE.test(next);
+
+    // Explicit digits ("100") are a complete number on their own.
+    const digit = tok.match(/^\d+(?:[.,]\d+)?$/);
+    if (digit) {
+      flush(false);
+      numbers.push({ value: parseFloat(digit[0].replace(',', '.')), nearSol: solNext });
+      continue;
+    }
+
+    if (tok === 'y' && started) continue; // glue inside "treinta y cinco"
+
+    const sc = scaleOf(tok);
+    if (sc === 0) {
+      // A non-number word ends the current run; note if IT is the currency word.
+      flush(SOL_RE.test(tok));
+      continue;
+    }
+
+    if (sc === 4) {
+      // "mil": multiply what we have so far (default 1) by 1000.
+      cur = (cur === 0 ? 1 : cur) * 1000;
+      started = true;
+      lastScale = 4;
+      if (solNext) flush(true);
+      continue;
+    }
+
+    // Magnitude didn't strictly decrease → this word belongs to a new number.
+    if (started && sc >= lastScale) flush(false);
+
+    cur += sc === 3 ? HUNDREDS[tok] : sc === 2 ? TENS[tok] : UNITS[tok];
+    started = true;
+    lastScale = sc;
+    if (solNext) flush(true);
+  }
+  flush(false);
+
+  const valid = numbers.filter((n) => n.value > 0);
+  if (!valid.length) return null;
+
+  const nearSol = valid.find((n) => n.nearSol);
+  const chosen = nearSol ?? valid.reduce((a, b) => (b.value > a.value ? b : a));
+  return chosen.value;
 }

@@ -38,8 +38,9 @@ type Props = {
 const VOICE_EXAMPLES = [
   { emoji: '💵', text: '"Vendí 3 blusas por 25 soles"' },
   { emoji: '🛒', text: '"Gasté 15 soles en bolsas"' },
-  { emoji: '🏠', text: '"Retiré 50 para la casa"' },
   { emoji: '📦', text: '"Compré mercadería por 80"' },
+  { emoji: '🏠', text: '"Retiré 50 para la casa"' },
+  { emoji: '🏡', text: '"Gasté 30 de la casa en comida"' },
 ];
 
 // A scanned receipt is recorded as a merchandise purchase. Resolve it by id so

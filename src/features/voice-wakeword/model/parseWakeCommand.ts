@@ -32,6 +32,11 @@ const VENTA_RE = /\b(vend\w*|cobr\w*|ingres\w*|recib\w*|venta)\b/;
 const FILLER_RE =
   /\b(fin|coach|fincoach|registr\w*|anot\w*|apunt\w*|tal|cosa|soles?|sol|por|de|del|para|en|al|mi|un|una|unos|unas|el|la|los|las|y|vend\w*|gast\w*|compr\w*|retir\w*|saqu\w*|sac\w*|pagu\w*|pag\w*|cobr\w*|ingres\w*|recib\w*|casa|hogar|mercaderi\w*|stock|inventario|proveedor)\b/g;
 
+// Spoken number words, removed from the note so a misheard "dieciséis cinco"
+// doesn't end up as the description of the movement.
+const NUMBER_WORDS_RE =
+  /\b(cero|uno?|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci\w+|veinti\w+|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|mil)\b/g;
+
 /** True when the phrase contains the "FinCoach" wake word (however the model
  * spelled it). Lets the service tell "user tried to command us" from ambient
  * speech, so it can give feedback when a command is heard but not understood. */
@@ -62,6 +67,7 @@ export function parseWakeCommand(text: string): WakeCommand | null {
     norm
       .replace(WAKE_RE, ' ')
       .replace(/\d+(?:[.,]\d+)?/g, ' ')
+      .replace(NUMBER_WORDS_RE, ' ')
       .replace(FILLER_RE, ' ')
       .replace(/\s+/g, ' ')
       .trim() || undefined;
