@@ -4,8 +4,19 @@ import type { User } from '@entities/user';
 
 type Props = { user: User };
 
+const WEEKDAYS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const MONTHS = [
+  'Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun',
+  'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic',
+];
+
+function formatToday(d: Date): string {
+  return `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+}
+
 export function HomeHeader({ user }: Props) {
   const firstName = user.name.split(' ')[0];
+  const today = formatToday(new Date());
   return (
     <View style={styles.container}>
       <View>
@@ -14,7 +25,7 @@ export function HomeHeader({ user }: Props) {
       </View>
       <View style={styles.datePill}>
         <View style={styles.dot} />
-        <Text style={styles.dateText}>Vie 2 May</Text>
+        <Text style={styles.dateText}>{today}</Text>
       </View>
     </View>
   );

@@ -12,10 +12,12 @@ import {
 } from 'react-native';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import * as ImagePicker from 'expo-image-picker';
+import TextRecognition from '@react-native-ml-kit/text-recognition';
 import { FC } from '@shared/config';
 import { MicIcon, Close } from '@shared/ui';
 import { ENTRY_TYPES, type EntryType } from '@entities/transaction';
 import { parseVoiceText } from '../model/parseVoiceText';
+import { parseReceiptAmount } from '../model/parseReceiptAmount';
 import { VoiceWaveform } from './VoiceWaveform';
 
 export type ParsedVoiceData = {
@@ -48,6 +50,7 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
   const [parsedData, setParsedData] = useState<ParsedVoiceData | null>(null);
   const [photoState, setPhotoState] = useState<PhotoState>('idle');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [photoAmount, setPhotoAmount] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [interimText, setInterimText] = useState<string>('');
@@ -96,6 +99,7 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
       resetToReady();
       setPhotoState('idle');
       setPhotoUri(null);
+      setPhotoAmount(null);
       setPhotoError(null);
       Animated.parallel([
         Animated.timing(translateY, { toValue: 0, duration: 280, useNativeDriver: true }),
@@ -168,6 +172,7 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
     if (id === 'foto') {
       setPhotoState('idle');
       setPhotoUri(null);
+      setPhotoAmount(null);
       setPhotoError(null);
     }
   }
@@ -189,8 +194,24 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
       const uri = result.assets[0]?.uri;
       if (!uri) return;
       setPhotoUri(uri);
+      setPhotoAmount(null);
       setPhotoState('processing');
-      t1.current = setTimeout(() => setPhotoState('done'), 1200);
+      try {
+        const ocr = await TextRecognition.recognize(uri);
+        const amount = parseReceiptAmount(ocr.text);
+        if (amount == null) {
+          setPhotoError(
+            'No pude leer el monto. Toma la foto más cerca y con buena luz, o ingrésalo manualmente.',
+          );
+          setPhotoState('idle');
+          return;
+        }
+        setPhotoAmount(amount.toFixed(2));
+        setPhotoState('done');
+      } catch {
+        setPhotoError('No pude leer la boleta. Intenta de nuevo o ingresa el monto manualmente.');
+        setPhotoState('idle');
+      }
     } catch {
       setPhotoError('No se pudo abrir la cámara. Intenta de nuevo.');
     }
@@ -402,19 +423,33 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
                 <Text style={styles.parsedTitle}>Boleta leída</Text>
               </View>
               <View style={styles.parsedCard}>
-                <Text style={styles.parsedSublabel}>Detectado:</Text>
+                <Text style={styles.parsedSublabel}>Monto detectado en la boleta:</Text>
                 <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, marginBottom: 4 }}>
                   <Text style={styles.parsedCurrency}>S/</Text>
-                  <Text style={styles.parsedAmount}>45.00</Text>
+                  <Text style={styles.parsedAmount}>{photoAmount ?? '0.00'}</Text>
                 </View>
-                <Text style={styles.parsedNote}>Proveedor · miércoles 30 abr</Text>
+                <Text style={styles.parsedNote}>Compra de mercadería · revisa antes de guardar</Text>
               </View>
               <View style={{ flexDirection: 'row', gap: 10 }}>
-                <Pressable onPress={() => setPhotoState('idle')} style={styles.secondaryBtn}>
+                <Pressable
+                  onPress={() => {
+                    setPhotoState('idle');
+                    setPhotoUri(null);
+                    setPhotoAmount(null);
+                    setPhotoError(null);
+                  }}
+                  style={styles.secondaryBtn}
+                >
                   <Text style={styles.secondaryBtnText}>Otra foto</Text>
                 </Pressable>
                 <Pressable
-                  onPress={() => onSave({ type: ENTRY_TYPES[3], amount: '45', note: 'Proveedor' })}
+                  onPress={() =>
+                    onSave({
+                      type: ENTRY_TYPES[3],
+                      amount: photoAmount ?? '0',
+                      note: 'Boleta escaneada',
+                    })
+                  }
                   style={styles.primaryBtn}
                 >
                   <Text style={styles.primaryBtnText}>Guardar</Text>

@@ -1,10 +1,10 @@
-import { View, Text, Pressable, ScrollView, StyleSheet, Switch } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet, Switch, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FC } from '@shared/config';
 import { ChevronRight } from '@shared/ui';
 import { ScreenHeader } from '@widgets/ScreenHeader';
 import { useUserStore } from '@entities/user';
-import { useWakeWordStore } from '@features/voice-wakeword';
+import { useWakeWordStore, ensureMicPermission } from '@features/voice-wakeword';
 
 function ProfileRow({ icon, title, last }: { icon: string; title: string; last?: boolean }) {
   return (
@@ -31,6 +31,25 @@ export function PerfilPage() {
     .join('')
     .slice(0, 2);
 
+  // Ask for the microphone permission the moment the user opts in. If it's
+  // denied we leave the switch off so it never shows "on" while deaf.
+  async function handleWakeToggle(value: boolean) {
+    if (!value) {
+      setWakeEnabled(false);
+      return;
+    }
+    const granted = await ensureMicPermission();
+    if (granted) {
+      setWakeEnabled(true);
+    } else {
+      setWakeEnabled(false);
+      Alert.alert(
+        'Permiso de micrófono',
+        'Para que FinCoach te escuche necesitas permitir el micrófono. Actívalo en los ajustes del teléfono e inténtalo de nuevo.',
+      );
+    }
+  }
+
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.root}>
       <ScreenHeader title="Perfil" />
@@ -48,7 +67,7 @@ export function PerfilPage() {
         <View style={styles.detailsCard}>
           {[
             { icon: '📦', label: 'Categoría', value: user.category },
-            { icon: '📍', label: 'Ciudad', value: 'Tarapoto' },
+            { icon: '📍', label: 'Ciudad', value: user.city },
             { icon: '💼', label: 'Capital inicial', value: `S/ ${user.capital}` },
           ].map((r, i, arr) => (
             <View
@@ -86,7 +105,7 @@ export function PerfilPage() {
           </View>
           <Switch
             value={wakeEnabled}
-            onValueChange={setWakeEnabled}
+            onValueChange={handleWakeToggle}
             trackColor={{ false: FC.border, true: FC.green }}
             thumbColor="#fff"
           />
@@ -103,7 +122,7 @@ export function PerfilPage() {
           <Text style={styles.logoutText}>Cerrar sesión</Text>
         </Pressable>
 
-        <Text style={styles.versionText}>FinCoach · v1.0 · Tarapoto, Perú</Text>
+        <Text style={styles.versionText}>FinCoach · v1.0 · {user.city}, Perú</Text>
       </ScrollView>
     </SafeAreaView>
   );

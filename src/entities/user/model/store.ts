@@ -8,6 +8,7 @@ const DEFAULT_USER: User = {
   business: 'Puesto Fernández',
   category: 'Ropa y accesorios',
   capital: '150',
+  city: 'Tarapoto',
 };
 
 type UserState = {
@@ -24,7 +25,7 @@ export const useUserStore = create<UserState>()(
   persist(
     (set, get) => ({
       user: DEFAULT_USER,
-      onboarding: { name: '', business: '', category: '', capital: '150' },
+      onboarding: { name: '', business: '', category: '', capital: '150', city: '' },
       onboardingDone: false,
       setUser: (u) => set((s) => ({ user: { ...s.user, ...u } })),
       setOnboarding: (d) => set((s) => ({ onboarding: { ...s.onboarding, ...d } })),
@@ -36,6 +37,7 @@ export const useUserStore = create<UserState>()(
             business: onboarding.business || DEFAULT_USER.business,
             category: onboarding.category || DEFAULT_USER.category,
             capital: onboarding.capital || '150',
+            city: onboarding.city || DEFAULT_USER.city,
           },
           onboardingDone: true,
         });

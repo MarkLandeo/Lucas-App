@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { PermissionsAndroid, Platform } from 'react-native';
 import { ENTRY_TYPES } from '@entities/transaction';
 import { FC } from '@shared/config';
 import { VOSK_GRAMMAR } from './voskGrammar';
@@ -37,6 +37,34 @@ let stopForegroundTask: (() => void) | null = null;
 
 function isSupported(): boolean {
   return Platform.OS === 'android';
+}
+
+// RECORD_AUDIO is a "dangerous" permission: declaring it in the manifest is not
+// enough, it must be granted at runtime. Without this the foreground service
+// starts but Vosk can never capture audio (the recognizer fails silently), which
+// is why the notification showed yet nothing was ever registered. We request it
+// up-front so the OS prompt appears the moment listening is enabled.
+export async function ensureMicPermission(): Promise<boolean> {
+  if (Platform.OS !== 'android') return true;
+  try {
+    const already = await PermissionsAndroid.check(
+      PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+    );
+    if (already) return true;
+    const result = await PermissionsAndroid.request(
+      PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+      {
+        title: 'Permitir micrófono',
+        message:
+          'FinCoach necesita el micrófono para escucharte y registrar tus ventas y gastos por voz.',
+        buttonPositive: 'Permitir',
+        buttonNegative: 'Ahora no',
+      },
+    );
+    return result === PermissionsAndroid.RESULTS.GRANTED;
+  } catch {
+    return false;
+  }
 }
 
 // Notifee keeps the OS from killing our process while this promise stays pending.
@@ -140,6 +168,9 @@ async function notifySuccess(cmd: WakeCommand): Promise<void> {
 /** Starts always-on wake-word listening behind a microphone foreground service. */
 export async function startWakeWordService(): Promise<void> {
   if (!isSupported() || running) return;
+  // Microphone first: if it's denied there's no point starting the service.
+  const micGranted = await ensureMicPermission();
+  if (!micGranted) return;
   const { default: notifee, AndroidImportance } = notifeeApi();
   registerRunnerOnce();
   await notifee.requestPermission(); // POST_NOTIFICATIONS (Android 13+)

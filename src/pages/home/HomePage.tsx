@@ -6,20 +6,23 @@ import { BusinessCard, HouseholdCard, ProfitCard, QuickStats } from '@widgets/Ba
 import { ActionBar } from '@widgets/ActionBar';
 import { useUserStore } from '@entities/user';
 import { useBalanceStore } from '@entities/balance';
+import { useTodayStats } from '@entities/transaction';
 import { useRegisterStore } from '@features/register-transaction';
 
 export function HomePage() {
   const user = useUserStore((s) => s.user);
   const balances = useBalanceStore((s) => s.balances);
+  // "Caja" / "Casa" are lifetime balances; "de hoy" comes from today's history.
+  const { salesToday, profitToday } = useTodayStats();
   const open = useRegisterStore((s) => s.open);
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.root}>
       <HomeHeader user={user} />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content}>
-        <BusinessCard businessBalance={balances.business} salesToday={balances.salesToday} />
+        <BusinessCard businessBalance={balances.business} salesToday={salesToday} />
         <HouseholdCard householdBalance={balances.household} />
-        <ProfitCard profit={balances.profit} />
+        <ProfitCard profit={profitToday} />
         <QuickStats />
       </ScrollView>
       <ActionBar onAnotar={() => open('voice')} onPhoto={() => open('photo')} />

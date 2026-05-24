@@ -15,6 +15,7 @@ export function Onb1Page({ onNext, onBack }: Props) {
   const setOnboarding = useUserStore.getState().setOnboarding;
   const [name, setName] = useState(initial.name);
   const [business, setBusiness] = useState(initial.business);
+  const [city, setCity] = useState(initial.city);
   const [nameError, setNameError] = useState(false);
 
   function handleNext() {
@@ -23,7 +24,7 @@ export function Onb1Page({ onNext, onBack }: Props) {
       return;
     }
     setNameError(false);
-    setOnboarding({ name: name.trim(), business: business.trim() });
+    setOnboarding({ name: name.trim(), business: business.trim(), city: city.trim() });
     onNext();
   }
 
@@ -61,6 +62,14 @@ export function Onb1Page({ onNext, onBack }: Props) {
                 value={business}
                 onChange={setBusiness}
                 placeholder="Puesto Fernández"
+              />
+            </View>
+            <View>
+              <Text style={styles.label}>¿En qué ciudad estás?</Text>
+              <TextInput
+                value={city}
+                onChange={setCity}
+                placeholder="Tarapoto"
               />
             </View>
           </View>

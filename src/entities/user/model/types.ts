@@ -3,6 +3,7 @@ export type User = {
   business: string;
   category: string;
   capital: string;
+  city: string;
 };
 
 export type OnboardingData = {
@@ -10,4 +11,5 @@ export type OnboardingData = {
   business: string;
   category: string;
   capital: string;
+  city: string;
 };
