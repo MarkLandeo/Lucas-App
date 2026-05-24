@@ -5,6 +5,7 @@ import { CheckSmall, WarningCircle } from '@shared/ui';
 import { ScreenHeader } from '@widgets/ScreenHeader';
 import { ScoreRing } from '@widgets/ScoreRing';
 import { LinearGradient } from '@widgets/BalanceCards';
+import { useDaysActive } from '@entities/transaction';
 
 type FactorProps = { ok?: boolean; warn?: boolean; children: React.ReactNode };
 
@@ -31,6 +32,7 @@ function ScoreFactor({ ok, warn, children }: FactorProps) {
 }
 
 export function ScorePage() {
+  const daysActive = useDaysActive();
   const score = 68;
   const level =
     score >= 91
@@ -71,8 +73,14 @@ export function ScorePage() {
 
         <Text style={styles.sectionEyebrow}>CÓMO ESTÁ TU NEGOCIO</Text>
         <View style={{ gap: 8 }}>
-          <ScoreFactor ok>
-            Llevas <Text style={styles.bold}>23 días</Text> anotando
+          <ScoreFactor ok={daysActive > 0} warn={daysActive === 0}>
+            {daysActive > 0 ? (
+              <>
+                Llevas <Text style={styles.bold}>{daysActive} {daysActive === 1 ? 'día' : 'días'}</Text> anotando
+              </>
+            ) : (
+              <>Aún no has anotado ningún día</>
+            )}
           </ScoreFactor>
           <ScoreFactor ok>Separas bien tu caja del negocio y de tu casa</ScoreFactor>
           <ScoreFactor warn>

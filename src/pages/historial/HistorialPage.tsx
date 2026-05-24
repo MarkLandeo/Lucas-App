@@ -15,7 +15,7 @@ function passesFilter(type: EntryTypeId, filter: HistoryFilter): boolean {
   if (filter === 'todo') return true;
   if (filter === 'ventas') return type === 'venta';
   if (filter === 'gastos') return type === 'gasto' || type === 'mercaderia';
-  if (filter === 'casa') return type === 'casa';
+  if (filter === 'casa') return type === 'casa' || type === 'gasto_casa';
   return false;
 }
 
@@ -117,7 +117,7 @@ export function HistorialPage() {
                             backgroundColor:
                               sign > 0
                                 ? FC.greenTint
-                                : tx.type === 'casa'
+                                : tx.type === 'casa' || tx.type === 'gasto_casa'
                                 ? '#FEF3C7'
                                 : '#F1F5F9',
                           },

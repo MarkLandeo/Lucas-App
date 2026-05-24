@@ -34,7 +34,15 @@ export const useRegisterStore = create<RegisterState>((set) => ({
   open: (mode, opts) => {
     const entryType = opts?.entryType ?? null;
     if (mode === 'manual') {
-      set({ step: 1, entryType, amount: '', note: '', method: 'voz' });
+      // With a preset type (e.g. the "Gastar" button), skip the type picker and
+      // go straight to the amount step; otherwise start at the picker.
+      set({
+        step: entryType ? 2 : 1,
+        entryType,
+        amount: '',
+        note: '',
+        method: 'teclear',
+      });
     } else if (mode === 'photo') {
       set({ step: 'voice', voiceDefaultTab: 'foto', entryType, amount: '', note: '' });
     } else {

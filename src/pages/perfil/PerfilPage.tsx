@@ -4,6 +4,7 @@ import { FC } from '@shared/config';
 import { ChevronRight } from '@shared/ui';
 import { ScreenHeader } from '@widgets/ScreenHeader';
 import { useUserStore } from '@entities/user';
+import { useDaysActive } from '@entities/transaction';
 import { useWakeWordStore, ensureMicPermission } from '@features/voice-wakeword';
 
 function ProfileRow({ icon, title, last }: { icon: string; title: string; last?: boolean }) {
@@ -23,6 +24,7 @@ function ProfileRow({ icon, title, last }: { icon: string; title: string; last?:
 
 export function PerfilPage() {
   const user = useUserStore((s) => s.user);
+  const daysActive = useDaysActive();
   const wakeEnabled = useWakeWordStore((s) => s.enabled);
   const setWakeEnabled = useWakeWordStore((s) => s.setEnabled);
   const initials = user.name
@@ -91,7 +93,7 @@ export function PerfilPage() {
           </View>
           <View style={styles.statCard}>
             <Text style={styles.statEyebrow}>DÍAS REGISTRANDO</Text>
-            <Text style={[styles.statValue, { color: FC.green, fontSize: 22 }]}>23</Text>
+            <Text style={[styles.statValue, { color: FC.green, fontSize: 22 }]}>{daysActive}</Text>
           </View>
         </View>
 

@@ -9,11 +9,20 @@ type Props = {
   entryType: EntryType;
   amount: string;
   newBalance: number;
+  balanceLabel?: string;
   onAnother: () => void;
   onDone: () => void;
 };
 
-export function RegisterConfirm({ visible, entryType, amount, newBalance, onAnother, onDone }: Props) {
+export function RegisterConfirm({
+  visible,
+  entryType,
+  amount,
+  newBalance,
+  balanceLabel = 'CAJA DEL NEGOCIO AHORA',
+  onAnother,
+  onDone,
+}: Props) {
   const verb =
     entryType.sign > 0 ? 'Vendiste' : entryType.id === 'casa' ? 'Retiraste' : 'Gastaste';
   return (
@@ -30,7 +39,7 @@ export function RegisterConfirm({ visible, entryType, amount, newBalance, onAnot
           </Text>
         </View>
         <View style={styles.balanceCard}>
-          <Text style={styles.eyebrow}>CAJA DEL NEGOCIO AHORA</Text>
+          <Text style={styles.eyebrow}>{balanceLabel}</Text>
           <Text style={styles.balance}>S/ {newBalance.toFixed(2)}</Text>
         </View>
         <View style={{ width: '100%', gap: 8 }}>

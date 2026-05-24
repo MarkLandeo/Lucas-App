@@ -15,6 +15,7 @@ type BalanceState = {
   balances: Balances;
   applyEntry: (typeId: EntryTypeId, amount: number) => void;
   setCapital: (amount: number) => void;
+  resetHousehold: () => void;
   reset: () => void;
 };
 
@@ -33,8 +34,14 @@ export const useBalanceStore = create<BalanceState>()(
             b.business -= amount;
             b.profit -= amount;
           } else if (typeId === 'casa') {
+            // Withdrawal for home: leaves the business, lands in the home wallet.
             b.business -= amount;
             b.household += amount;
+          } else if (typeId === 'gasto_casa') {
+            // Spending the home money already withdrawn — only the home wallet
+            // shrinks (the business was charged when the money was withdrawn).
+            // Clamp at 0 so the wallet can never read negative.
+            b.household = Math.max(0, b.household - amount);
           } else if (typeId === 'mercaderia') {
             b.business -= amount;
           }
@@ -44,6 +51,8 @@ export const useBalanceStore = create<BalanceState>()(
         set(() => ({
           balances: { ...EMPTY_BALANCES, business: amount },
         })),
+      resetHousehold: () =>
+        set((s) => ({ balances: { ...s.balances, household: 0 } })),
       reset: () => set({ balances: EMPTY_BALANCES }),
     }),
     {

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
+  TextInput,
   Image,
   Pressable,
   ScrollView,
@@ -41,6 +42,10 @@ const VOICE_EXAMPLES = [
   { emoji: '📦', text: '"Compré mercadería por 80"' },
 ];
 
+// A scanned receipt is recorded as a merchandise purchase. Resolve it by id so
+// it stays correct even if the order of ENTRY_TYPES changes.
+const MERCADERIA = ENTRY_TYPES.find((t) => t.id === 'mercaderia')!;
+
 type Phase = 'ready' | 'listening' | 'processing' | 'parsed';
 type PhotoState = 'idle' | 'processing' | 'done';
 
@@ -56,10 +61,42 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
   const [interimText, setInterimText] = useState<string>('');
   const t1 = useRef<ReturnType<typeof setTimeout> | null>(null);
   const t2 = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Recovery timers so the modal never gets stuck "Escuchando..." or
+  // "Procesando..." when the speech engine returns nothing (no network, the
+  // Spanish pack isn't installed, or the device has no recognition service).
+  const watchdog = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const phaseRef = useRef<Phase>('ready');
+  const heardSomething = useRef(false);
+
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
+
+  function clearWatchdog() {
+    if (watchdog.current) {
+      clearTimeout(watchdog.current);
+      watchdog.current = null;
+    }
+  }
+
+  // Arm a timer that brings us back to "ready" with a helpful message if the
+  // expected event never arrives within `ms`.
+  function armWatchdog(ms: number, message: string) {
+    clearWatchdog();
+    watchdog.current = setTimeout(() => {
+      if (phaseRef.current === 'listening' || phaseRef.current === 'processing') {
+        setVoiceError(message);
+        setPhase('ready');
+        setInterimText('');
+      }
+    }, ms);
+  }
 
   useSpeechRecognitionEvent('result', (event) => {
     const transcript = event.results[0]?.transcript ?? '';
+    heardSomething.current = true;
     if (event.isFinal) {
+      clearWatchdog();
       setInterimText('');
       setPhase('processing');
       const parsed = parseVoiceText(transcript);
@@ -67,7 +104,7 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
         setParsedData(parsed);
         setPhase('parsed');
       } else {
-        setVoiceError('No entendí el monto. Intenta de nuevo.');
+        setVoiceError('No entendí el monto. Di, por ejemplo, "vendí 20 soles".');
         setPhase('ready');
       }
     } else {
@@ -76,13 +113,19 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
   });
 
   useSpeechRecognitionEvent('error', (event) => {
-    setVoiceError(event.message ?? 'Error al escuchar. Intenta de nuevo.');
+    clearWatchdog();
+    setVoiceError(event.message ?? 'No se pudo escuchar. Intenta de nuevo o teclea el monto.');
     setPhase('ready');
     setInterimText('');
   });
 
   useSpeechRecognitionEvent('end', () => {
-    if (phase === 'listening') setPhase('processing');
+    // The engine stopped. If we were still listening, give the final result a
+    // brief moment to arrive; if it doesn't, the watchdog recovers us.
+    if (phaseRef.current === 'listening') {
+      setPhase('processing');
+      armWatchdog(3500, 'No te entendí bien. Vuelve a intentar o teclea el monto.');
+    }
   });
 
   // Pulse animation for ready mic
@@ -112,6 +155,7 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
     return () => {
       if (t1.current) clearTimeout(t1.current);
       if (t2.current) clearTimeout(t2.current);
+      clearWatchdog();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, defaultTab]);
@@ -137,6 +181,7 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
   function resetToReady() {
     if (t1.current) clearTimeout(t1.current);
     if (t2.current) clearTimeout(t2.current);
+    clearWatchdog();
     ExpoSpeechRecognitionModule.abort();
     setPhase('ready');
     setParsedData(null);
@@ -148,6 +193,7 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
     if (phase !== 'ready') return;
     setVoiceError(null);
     setInterimText('');
+    heardSomething.current = false;
     try {
       const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
       if (!permission.granted) {
@@ -156,6 +202,17 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
       }
       ExpoSpeechRecognitionModule.start({ lang: 'es-PE', interimResults: true, continuous: false });
       setPhase('listening');
+      // Recover if the engine never delivers a single word (e.g. no recognition
+      // service / Spanish pack), so we don't sit forever on "Escuchando...".
+      clearWatchdog();
+      watchdog.current = setTimeout(() => {
+        if (phaseRef.current === 'listening' && !heardSomething.current) {
+          ExpoSpeechRecognitionModule.abort();
+          setVoiceError('No escuchamos nada. Acerca el teléfono y habla claro, o teclea el monto.');
+          setPhase('ready');
+          setInterimText('');
+        }
+      }, 12000);
     } catch {
       setVoiceError('No se pudo iniciar el micrófono. Intenta de nuevo.');
     }
@@ -164,6 +221,7 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
   function stopListening() {
     ExpoSpeechRecognitionModule.stop();
     setPhase('processing');
+    armWatchdog(3500, 'No te entendí bien. Vuelve a intentar o teclea el monto.');
   }
 
   function handleTabSwitch(id: 'voz' | 'foto') {
@@ -177,19 +235,32 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
     }
   }
 
-  async function handlePhotoSelect() {
+  async function handlePhoto(source: 'camera' | 'library') {
     setPhotoError(null);
     try {
-      const perm = await ImagePicker.requestCameraPermissionsAsync();
-      if (!perm.granted) {
-        setPhotoError('Necesitamos permiso para usar la cámara.');
-        return;
+      let result: ImagePicker.ImagePickerResult;
+      if (source === 'camera') {
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) {
+          setPhotoError('Necesitamos permiso para usar la cámara.');
+          return;
+        }
+        result = await ImagePicker.launchCameraAsync({
+          mediaTypes: ImagePicker.MediaTypeOptions.Images,
+          quality: 0.7,
+        });
+      } else {
+        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!perm.granted) {
+          setPhotoError('Necesitamos permiso para ver tu galería.');
+          return;
+        }
+        result = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ImagePicker.MediaTypeOptions.Images,
+          quality: 0.7,
+        });
       }
-      const result = await ImagePicker.launchCameraAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        quality: 0.7,
-      });
-      // Cancel from the camera UI just returns to the idle state.
+      // Backing out of the picker just returns to the idle state.
       if (result.canceled) return;
       const uri = result.assets[0]?.uri;
       if (!uri) return;
@@ -199,23 +270,28 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
       try {
         const ocr = await TextRecognition.recognize(uri);
         const amount = parseReceiptAmount(ocr.text);
+        // Always advance to the editable step: if OCR found nothing the user can
+        // type it; if it found 101 for a 100-sol receipt they can fix it.
+        setPhotoAmount(amount != null ? amount.toFixed(2) : '');
         if (amount == null) {
-          setPhotoError(
-            'No pude leer el monto. Toma la foto más cerca y con buena luz, o ingrésalo manualmente.',
-          );
-          setPhotoState('idle');
-          return;
+          setPhotoError('No pude leer el monto. Escríbelo o corrígelo abajo.');
         }
-        setPhotoAmount(amount.toFixed(2));
         setPhotoState('done');
       } catch {
-        setPhotoError('No pude leer la boleta. Intenta de nuevo o ingresa el monto manualmente.');
-        setPhotoState('idle');
+        setPhotoAmount('');
+        setPhotoError('No pude leer la boleta. Escribe el monto abajo.');
+        setPhotoState('done');
       }
     } catch {
-      setPhotoError('No se pudo abrir la cámara. Intenta de nuevo.');
+      setPhotoError(
+        source === 'camera'
+          ? 'No se pudo abrir la cámara. Intenta de nuevo.'
+          : 'No se pudo abrir la galería. Intenta de nuevo.',
+      );
     }
   }
+
+  const photoValid = !!photoAmount && parseFloat(photoAmount) > 0;
 
   const ringScale = pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.45] });
   const ringOpacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.35, 0.08] });
@@ -383,16 +459,19 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
 
           {tab === 'foto' && photoState === 'idle' && (
             <View style={{ alignItems: 'center', gap: 14, paddingBottom: 8 }}>
-              <Pressable onPress={handlePhotoSelect} style={styles.photoCard}>
+              <Pressable onPress={() => handlePhoto('camera')} style={styles.photoCard}>
                 <View style={styles.photoIcon}>
                   <Text style={{ fontSize: 32 }}>📷</Text>
                 </View>
                 <View style={{ alignItems: 'center' }}>
-                  <Text style={styles.bigTitle}>Sube foto de boleta</Text>
-                  <Text style={styles.bigSub}>Toca para tomar la foto</Text>
+                  <Text style={styles.bigTitle}>Toma foto de la boleta</Text>
+                  <Text style={styles.bigSub}>Usa la cámara del teléfono</Text>
                 </View>
               </Pressable>
-              <Text style={styles.photoCaption}>Leeremos el monto automáticamente</Text>
+              <Pressable onPress={() => handlePhoto('library')} style={styles.galleryBtn}>
+                <Text style={styles.galleryBtnText}>🖼️  Subir desde galería</Text>
+              </Pressable>
+              <Text style={styles.photoCaption}>Leeremos el monto y podrás corregirlo</Text>
               {photoError && (
                 <View style={styles.errorBox}>
                   <Text style={styles.errorText}>{photoError}</Text>
@@ -420,16 +499,31 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
                 <View style={styles.checkPill}>
                   <Text style={{ color: FC.green, fontSize: 14, fontWeight: '700' }}>✓</Text>
                 </View>
-                <Text style={styles.parsedTitle}>Boleta leída</Text>
+                <Text style={styles.parsedTitle}>Revisa el monto</Text>
               </View>
+              {photoUri && (
+                <Image source={{ uri: photoUri }} style={styles.photoThumb} resizeMode="cover" />
+              )}
               <View style={styles.parsedCard}>
-                <Text style={styles.parsedSublabel}>Monto detectado en la boleta:</Text>
+                <Text style={styles.parsedSublabel}>Monto de la boleta (puedes corregirlo):</Text>
                 <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, marginBottom: 4 }}>
                   <Text style={styles.parsedCurrency}>S/</Text>
-                  <Text style={styles.parsedAmount}>{photoAmount ?? '0.00'}</Text>
+                  <TextInput
+                    value={photoAmount ?? ''}
+                    onChangeText={(v) => setPhotoAmount(v.replace(/[^0-9.]/g, ''))}
+                    keyboardType="decimal-pad"
+                    placeholder="0.00"
+                    placeholderTextColor={FC.inkMuted}
+                    style={styles.photoAmountInput}
+                  />
                 </View>
                 <Text style={styles.parsedNote}>Compra de mercadería · revisa antes de guardar</Text>
               </View>
+              {photoError && (
+                <View style={styles.errorBox}>
+                  <Text style={styles.errorText}>{photoError}</Text>
+                </View>
+              )}
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <Pressable
                   onPress={() => {
@@ -443,14 +537,15 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
                   <Text style={styles.secondaryBtnText}>Otra foto</Text>
                 </Pressable>
                 <Pressable
+                  disabled={!photoValid}
                   onPress={() =>
                     onSave({
-                      type: ENTRY_TYPES[3],
+                      type: MERCADERIA,
                       amount: photoAmount ?? '0',
                       note: 'Boleta escaneada',
                     })
                   }
-                  style={styles.primaryBtn}
+                  style={[styles.primaryBtn, !photoValid && { opacity: 0.5 }]}
                 >
                   <Text style={styles.primaryBtnText}>Guardar</Text>
                 </Pressable>
@@ -702,7 +797,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  galleryBtn: {
+    width: '100%',
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: '#fff',
+    borderWidth: 1.5,
+    borderColor: FC.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  galleryBtnText: { fontSize: 14, fontWeight: '600', color: FC.ink },
   photoCaption: { fontSize: 12, color: FC.inkMuted, fontWeight: '500' },
+  photoThumb: {
+    width: '100%',
+    height: 150,
+    borderRadius: 14,
+    backgroundColor: '#E8EDF2',
+  },
+  photoAmountInput: {
+    flex: 1,
+    fontSize: 46,
+    fontWeight: '700',
+    color: FC.green,
+    letterSpacing: -1.6,
+    padding: 0,
+  },
   errorBox: {
     width: '100%',
     backgroundColor: '#FEF2F2',

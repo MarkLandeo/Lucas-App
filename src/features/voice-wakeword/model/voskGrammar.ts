@@ -6,15 +6,18 @@
 // The wake word "FinCoach" is English-ish; the Spanish acoustic model hears it as
 // roughly "fin couch", so we bias both spellings.
 export const VOSK_GRAMMAR: string[] = [
-  // wake word
-  'fincoach', 'fin coach',
+  // wake word (+ how the Spanish model tends to mishear it)
+  'fincoach', 'fin coach', 'fin couch', 'fin cosh',
+  // command verbs that don't pick a type (default to venta)
+  'registra', 'registrar', 'anota', 'anotar', 'apunta', 'apuntar',
   // action verbs / nouns (mirror parseVoiceText keyword families)
   'venta', 'vendi', 'vendido', 'cobre', 'ingreso', 'recibi',
-  'gasto', 'gaste', 'compre', 'pague', 'pago',
+  'gasto', 'gaste', 'gastado', 'compre', 'pague', 'pago',
   'mercaderia', 'stock', 'inventario', 'proveedor',
   'retire', 'saque', 'casa', 'hogar',
   // glue words
-  'por', 'de', 'para', 'mi', 'soles', 'sol', 'y',
+  'por', 'de', 'del', 'para', 'en', 'mi', 'el', 'la', 'los', 'las',
+  'un', 'una', 'soles', 'sol', 'y',
   // numbers 0-29
   'cero', 'un', 'uno', 'una', 'dos', 'tres', 'cuatro', 'cinco', 'seis',
   'siete', 'ocho', 'nueve', 'diez', 'once', 'doce', 'trece', 'catorce',

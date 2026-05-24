@@ -1,4 +1,4 @@
-export type EntryTypeId = 'venta' | 'gasto' | 'casa' | 'mercaderia';
+export type EntryTypeId = 'venta' | 'gasto' | 'casa' | 'mercaderia' | 'gasto_casa';
 
 export type EntryType = {
   id: EntryTypeId;
@@ -6,8 +6,11 @@ export type EntryType = {
   label: string;
   sublabel: string;
   sign: 1 | -1;
-  target: 'business';
+  // Which "wallet" the amount moves against: the business cash box or the
+  // household (home) wallet. Only `gasto_casa` spends from the household.
+  target: 'business' | 'household';
   toHome?: boolean;
+  fromHome?: boolean;
 };
 
 export type HistoryItem = {

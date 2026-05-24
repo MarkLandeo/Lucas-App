@@ -14,7 +14,7 @@ export function RegisterStep1({ visible, onPick, onClose }: Props) {
   return (
     <ModalShell visible={visible} title="¿Qué pasó?" onClose={onClose}>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 24, gap: 10 }}>
-        {ENTRY_TYPES.map((t) => (
+        {ENTRY_TYPES.filter((t) => t.target === 'business').map((t) => (
           <Pressable
             key={t.id}
             onPress={() => onPick(t)}

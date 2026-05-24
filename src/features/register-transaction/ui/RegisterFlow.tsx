@@ -81,7 +81,10 @@ export function RegisterFlow() {
           visible={step === 'confirm'}
           entryType={entryType}
           amount={amount}
-          newBalance={balances.business}
+          newBalance={entryType.target === 'household' ? balances.household : balances.business}
+          balanceLabel={
+            entryType.target === 'household' ? 'PARA MI CASA AHORA' : 'CAJA DEL NEGOCIO AHORA'
+          }
           onAnother={() => useRegisterStore.getState().open('voice')}
           onDone={close}
         />

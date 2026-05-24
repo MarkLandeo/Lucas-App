@@ -2,7 +2,7 @@ import { PermissionsAndroid, Platform } from 'react-native';
 import { ENTRY_TYPES } from '@entities/transaction';
 import { FC } from '@shared/config';
 import { VOSK_GRAMMAR } from './voskGrammar';
-import { parseWakeCommand, type WakeCommand } from './parseWakeCommand';
+import { parseWakeCommand, hasWakeWord, type WakeCommand } from './parseWakeCommand';
 import { recordEntry } from './recordEntry';
 
 // Native modules are required lazily so importing this file never crashes on web
@@ -82,6 +82,17 @@ function registerRunnerOnce(): void {
   );
 }
 
+/**
+ * Registers the foreground-service runner. Notifee requires this to happen as
+ * early as possible (app entry point) so Android can re-attach the task when it
+ * restarts the service after the app was backgrounded. Safe to call on every
+ * launch — it's idempotent and a no-op off Android.
+ */
+export function registerWakeWordRunner(): void {
+  if (!isSupported()) return;
+  registerRunnerOnce();
+}
+
 async function startRecognizer(): Promise<void> {
   const V = vosk();
   try {
@@ -96,6 +107,9 @@ async function startRecognizer(): Promise<void> {
     running = false;
     // eslint-disable-next-line no-console
     console.warn('[wakeword] recognizer failed to start:', err);
+    // The "escuchando" notification is already up, so a silent failure looks like
+    // it's working but isn't. Tell the user so they can retry / report it.
+    await notifyError();
   }
 }
 
@@ -113,7 +127,15 @@ function attachListeners(): void {
   // If the engine stops on its own (timeout/stream end), bring it back so the
   // wake word stays live for the whole foreground-service session.
   listeners.push(V.onTimeout(() => void restartSoon()));
-  listeners.push(V.onFinalResult(() => void restartSoon()));
+  // The final result text was previously discarded; on some devices the complete
+  // phrase only arrives here. Parse it too (de-dup in handleTranscript guards
+  // against double registration with onResult), then keep listening.
+  listeners.push(
+    V.onFinalResult((text) => {
+      void handleTranscript(text);
+      void restartSoon();
+    }),
+  );
 }
 
 function detachListeners(): void {
@@ -136,11 +158,80 @@ async function restartSoon(): Promise<void> {
   }, 400);
 }
 
+// De-dup so onResult + onFinalResult (or a quick restart) can't register the
+// same utterance twice.
+let lastCmdKey = '';
+let lastCmdAt = 0;
+let lastHeardAt = 0;
+
 async function handleTranscript(text: string): Promise<void> {
-  const cmd = parseWakeCommand(text);
-  if (!cmd) return;
+  const phrase = (text || '').trim();
+  if (!phrase) return;
+
+  const cmd = parseWakeCommand(phrase);
+  if (!cmd) {
+    // Heard the wake word but couldn't pull out a command — echo back what we
+    // heard (throttled) so the user knows the mic works and can rephrase.
+    if (hasWakeWord(phrase) && Date.now() - lastHeardAt > 5000) {
+      lastHeardAt = Date.now();
+      await notifyHeard(phrase);
+    }
+    return;
+  }
+
+  const key = `${cmd.typeId}:${cmd.amount}:${cmd.note ?? ''}`;
+  const now = Date.now();
+  if (key === lastCmdKey && now - lastCmdAt < 4000) return;
+  lastCmdKey = key;
+  lastCmdAt = now;
+
   await recordEntry(cmd.typeId, cmd.amount, cmd.note);
   await notifySuccess(cmd);
+}
+
+async function notifyHeard(phrase: string): Promise<void> {
+  try {
+    const { default: notifee, AndroidImportance } = notifeeApi();
+    const channelId = await notifee.createChannel({
+      id: TOAST_CHANNEL_ID,
+      name: 'FinCoach registros',
+      importance: AndroidImportance.HIGH,
+    });
+    await notifee.displayNotification({
+      title: '🎙️ Te escuché, pero no entendí el monto',
+      body: `"${phrase}" — di, por ejemplo, "FinCoach, vendí 20 soles".`,
+      android: {
+        channelId,
+        smallIcon: 'ic_launcher',
+        pressAction: { id: 'default' },
+        timeoutAfter: 6000,
+      },
+    });
+  } catch {
+    /* notifications are best-effort */
+  }
+}
+
+async function notifyError(): Promise<void> {
+  try {
+    const { default: notifee, AndroidImportance } = notifeeApi();
+    const channelId = await notifee.createChannel({
+      id: TOAST_CHANNEL_ID,
+      name: 'FinCoach registros',
+      importance: AndroidImportance.HIGH,
+    });
+    await notifee.displayNotification({
+      title: '⚠️ No pude activar la escucha por voz',
+      body: 'Apaga y vuelve a encender "Escuchar FinCoach" en Perfil.',
+      android: {
+        channelId,
+        smallIcon: 'ic_launcher',
+        pressAction: { id: 'default' },
+      },
+    });
+  } catch {
+    /* notifications are best-effort */
+  }
 }
 
 async function notifySuccess(cmd: WakeCommand): Promise<void> {

@@ -6,14 +6,18 @@ import { BusinessCard, HouseholdCard, ProfitCard, QuickStats } from '@widgets/Ba
 import { ActionBar } from '@widgets/ActionBar';
 import { useUserStore } from '@entities/user';
 import { useBalanceStore } from '@entities/balance';
-import { useTodayStats } from '@entities/transaction';
+import { useTodayStats, useHouseholdStats, ENTRY_TYPES } from '@entities/transaction';
 import { useRegisterStore } from '@features/register-transaction';
+
+const GASTO_CASA = ENTRY_TYPES.find((t) => t.id === 'gasto_casa')!;
 
 export function HomePage() {
   const user = useUserStore((s) => s.user);
   const balances = useBalanceStore((s) => s.balances);
+  const resetHousehold = useBalanceStore((s) => s.resetHousehold);
   // "Caja" / "Casa" are lifetime balances; "de hoy" comes from today's history.
   const { salesToday, profitToday } = useTodayStats();
+  const { monthWithdrawn, monthSpent } = useHouseholdStats();
   const open = useRegisterStore((s) => s.open);
 
   return (
@@ -21,7 +25,13 @@ export function HomePage() {
       <HomeHeader user={user} />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content}>
         <BusinessCard businessBalance={balances.business} salesToday={salesToday} />
-        <HouseholdCard householdBalance={balances.household} />
+        <HouseholdCard
+          householdBalance={balances.household}
+          monthWithdrawn={monthWithdrawn}
+          monthSpent={monthSpent}
+          onSpend={() => open('manual', { entryType: GASTO_CASA })}
+          onReset={resetHousehold}
+        />
         <ProfitCard profit={profitToday} />
         <QuickStats />
       </ScrollView>
