@@ -32,6 +32,20 @@ function stripAccents(s: string): string {
   return s.normalize('NFD').replace(/[̀-ͯ]/g, '');
 }
 
+// Vosk's small offline model frequently SPLITS compound numbers it should write
+// as one word — "veinticinco" → "veinti cinco", "dieciséis" → "dieci seis" — and
+// that wrecks the amount. Re-join those so they match the dictionary. Runs on the
+// already accent-stripped, lowercased text. (Standard compounds like "treinta y
+// cinco" are handled by the parser's "y" glue, so we leave those alone.)
+function joinSplitNumberWords(s: string): string {
+  return s
+    .replace(/\bdieci\s+(seis|siete|ocho|nueve)\b/g, 'dieci$1')
+    .replace(
+      /\b(?:veinti|veinte)\s+(un|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve)\b/g,
+      'veinti$1',
+    );
+}
+
 // Magnitude of a number word, used to group spoken numbers correctly: a Spanish
 // number is written in strictly *descending* magnitude ("ciento veinticinco" =
 // 100 > 25). When that order breaks ("dieciseis cinco"), the second word starts
@@ -57,7 +71,9 @@ type Found = { value: number; nearSol: boolean };
  * = 1 loses).
  */
 export function parseSpanishAmount(text: string): number | null {
-  const tokens = stripAccents(text.toLowerCase()).split(/\s+/).filter(Boolean);
+  const tokens = joinSplitNumberWords(stripAccents(text.toLowerCase()))
+    .split(/\s+/)
+    .filter(Boolean);
 
   const numbers: Found[] = [];
   let cur = 0;
