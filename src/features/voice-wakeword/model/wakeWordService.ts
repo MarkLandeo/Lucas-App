@@ -1,9 +1,9 @@
 import { PermissionsAndroid, Platform } from 'react-native';
 import { ENTRY_TYPES } from '@entities/transaction';
 import { FC } from '@shared/config';
-import { VOSK_GRAMMAR } from './voskGrammar';
 import { parseWakeCommand, hasWakeWord, type WakeCommand } from './parseWakeCommand';
-import { recordEntry } from './recordEntry';
+import { parseFiadoCommand, type FiadoCommand } from './parseFiadoCommand';
+import { recordEntry, recordFiado } from './recordEntry';
 
 // Native modules are required lazily so importing this file never crashes on web
 // or in environments where the native side is absent. Everything below only runs
@@ -33,10 +33,6 @@ let runnerRegistered = false;
 let listeners: Sub[] = [];
 let modelLoaded = false;
 let running = false;
-// Whether the active recognizer uses the constrained grammar. Flipped to false
-// when grammar start fails and we fall back to open recognition, so restarts
-// keep using the mode that actually worked.
-let useGrammar = true;
 let stopForegroundTask: (() => void) | null = null;
 
 function errText(err: unknown): string {
@@ -123,27 +119,19 @@ async function startRecognizer(): Promise<void> {
 
   attachListeners();
 
-  // 2) Start recognizing. Prefer the constrained grammar (lighter on battery),
-  // but if the engine rejects it — e.g. a grammar word is outside the model's
-  // vocabulary, which makes start() throw on some builds — fall back to open
-  // recognition so the listener still works instead of failing outright.
+  // 2) Start open-vocabulary recognition (no grammar). A fixed grammar can't
+  // capture everyday words (luz, amigos), product names or people's names — which
+  // the NLU classification and the Fiados feature ("fié azúcar a doña Rosario")
+  // depend on. The small ES model handles free speech; parseSpanishAmount still
+  // resolves the amount from the words.
   try {
-    await V.start({ grammar: VOSK_GRAMMAR });
-    useGrammar = true;
+    await V.start({});
     running = true;
-  } catch (errGrammar) {
+  } catch (err) {
+    running = false;
     // eslint-disable-next-line no-console
-    console.warn('[wakeword] grammar start failed, retrying open:', errGrammar);
-    try {
-      await V.start({});
-      useGrammar = false;
-      running = true;
-    } catch (errOpen) {
-      running = false;
-      // eslint-disable-next-line no-console
-      console.warn('[wakeword] start failed:', errOpen);
-      await notifyError(`No pude iniciar el micrófono. (${errText(errOpen)})`);
-    }
+    console.warn('[wakeword] start failed:', err);
+    await notifyError(`No pude iniciar el micrófono. (${errText(err)})`);
   }
 }
 
@@ -185,7 +173,7 @@ async function restartSoon(): Promise<void> {
     restartTimer = null;
     if (!running) return;
     try {
-      await vosk().start(useGrammar ? { grammar: VOSK_GRAMMAR } : {});
+      await vosk().start({});
     } catch {
       /* will retry on next event */
     }
@@ -201,6 +189,20 @@ let lastHeardAt = 0;
 async function handleTranscript(text: string): Promise<void> {
   const phrase = (text || '').trim();
   if (!phrase) return;
+
+  // Credit sales are checked first ("FinCoach, fié 10 de azúcar a doña Rosario")
+  // so the "fiar" verb isn't misread as a normal expense.
+  const fiado = parseFiadoCommand(phrase);
+  if (fiado) {
+    const key = `fiado:${fiado.amount}:${fiado.person ?? ''}:${fiado.product ?? ''}`;
+    const now = Date.now();
+    if (key === lastCmdKey && now - lastCmdAt < 4000) return;
+    lastCmdKey = key;
+    lastCmdAt = now;
+    await recordFiado(fiado.amount, fiado.person, fiado.product);
+    await notifyFiado(fiado);
+    return;
+  }
 
   const cmd = parseWakeCommand(phrase);
   if (!cmd) {
@@ -266,6 +268,27 @@ async function notifyError(detail?: string): Promise<void> {
   } catch {
     /* notifications are best-effort */
   }
+}
+
+async function notifyFiado(fiado: FiadoCommand): Promise<void> {
+  const { default: notifee, AndroidImportance } = notifeeApi();
+  const channelId = await notifee.createChannel({
+    id: TOAST_CHANNEL_ID,
+    name: 'FinCoach registros',
+    importance: AndroidImportance.HIGH,
+    vibration: true,
+  });
+  const who = fiado.person ?? 'Cliente';
+  await notifee.displayNotification({
+    title: `📒 Fiado anotado`,
+    body: `${who} debe S/${fiado.amount}${fiado.product ? ` · ${fiado.product}` : ''}`,
+    android: {
+      channelId,
+      smallIcon: 'ic_launcher',
+      pressAction: { id: 'default' },
+      timeoutAfter: 6000,
+    },
+  });
 }
 
 async function notifySuccess(cmd: WakeCommand): Promise<void> {

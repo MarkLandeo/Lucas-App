@@ -1,5 +1,6 @@
 import { useBalanceStore } from '@entities/balance';
-import { useHistoryStore, type EntryTypeId } from '@entities/transaction';
+import { useHistoryStore, detectCategory, type EntryTypeId } from '@entities/transaction';
+import { useFiadoStore } from '@entities/fiado';
 
 // The wake-word service can run while the app is only a background process kept
 // alive by the foreground service. In that case it shares the app's JS runtime,
@@ -40,5 +41,20 @@ export async function recordEntry(
     whenHydrated(useHistoryStore as unknown as PersistedStore),
   ]);
   useBalanceStore.getState().applyEntry(typeId, amount);
-  useHistoryStore.getState().addTransaction({ type: typeId, amount, note });
+  const category = detectCategory(typeId, note) ?? undefined;
+  useHistoryStore.getState().addTransaction({ type: typeId, amount, note, category });
+}
+
+/**
+ * Records a credit sale (fiado) from the background voice service. A fiado isn't
+ * cash yet, so it only lands in the fiado store — the balance is untouched until
+ * the customer pays.
+ */
+export async function recordFiado(
+  amount: number,
+  person?: string,
+  product?: string,
+): Promise<void> {
+  await whenHydrated(useFiadoStore as unknown as PersistedStore);
+  useFiadoStore.getState().addFiado({ person: person ?? 'Sin nombre', amount, product });
 }

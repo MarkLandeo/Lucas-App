@@ -2,6 +2,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { FC } from '@shared/config';
 import { SplashPage } from '@pages/splash';
 import { Onb1Page, Onb2Page, Onb3Page } from '@pages/onboarding';
+import { FiadosScreen } from '@pages/fiados';
 import { MainTabs } from './MainTabs';
 
 export type RootStackParamList = {
@@ -10,6 +11,7 @@ export type RootStackParamList = {
   Onb2: undefined;
   Onb3: undefined;
   Main: undefined;
+  Fiados: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -56,6 +58,7 @@ export function RootNavigator({ initialRouteName = 'Splash' }: Props) {
         )}
       </Stack.Screen>
       <Stack.Screen name="Main" component={MainTabs} />
+      <Stack.Screen name="Fiados" component={FiadosScreen} />
     </Stack.Navigator>
   );
 }

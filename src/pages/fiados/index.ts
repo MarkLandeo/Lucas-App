@@ -1,0 +1,1 @@
+export { FiadosScreen } from './FiadosScreen';

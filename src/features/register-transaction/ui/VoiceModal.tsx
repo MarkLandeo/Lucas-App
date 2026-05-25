@@ -17,6 +17,7 @@ import TextRecognition from '@react-native-ml-kit/text-recognition';
 import { FC } from '@shared/config';
 import { MicIcon, Close } from '@shared/ui';
 import { ENTRY_TYPES, type EntryType } from '@entities/transaction';
+import { useFiadoStore, isFiadoText, extractFiadoParts } from '@entities/fiado';
 import { parseVoiceText } from '../model/parseVoiceText';
 import { parseReceiptAmount } from '../model/parseReceiptAmount';
 import { VoiceWaveform } from './VoiceWaveform';
@@ -39,21 +40,24 @@ const VOICE_EXAMPLES = [
   { emoji: '💵', text: '"Vendí 3 blusas por 25 soles"' },
   { emoji: '🛒', text: '"Gasté 15 soles en bolsas"' },
   { emoji: '📦', text: '"Compré mercadería por 80"' },
-  { emoji: '🏠', text: '"Retiré 50 para la casa"' },
   { emoji: '🏡', text: '"Gasté 30 de la casa en comida"' },
+  { emoji: '📒', text: '"Fié 10 de azúcar a doña Rosario"' },
 ];
 
 // A scanned receipt is recorded as a merchandise purchase. Resolve it by id so
 // it stays correct even if the order of ENTRY_TYPES changes.
 const MERCADERIA = ENTRY_TYPES.find((t) => t.id === 'mercaderia')!;
 
-type Phase = 'ready' | 'listening' | 'processing' | 'parsed';
+type Phase = 'ready' | 'listening' | 'processing' | 'parsed' | 'fiado';
 type PhotoState = 'idle' | 'processing' | 'done';
+
+type FiadoSaved = { person: string; amount: string; product?: string };
 
 export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onSave }: Props) {
   const [tab, setTab] = useState<'voz' | 'foto'>(defaultTab);
   const [phase, setPhase] = useState<Phase>('ready');
   const [parsedData, setParsedData] = useState<ParsedVoiceData | null>(null);
+  const [fiadoSaved, setFiadoSaved] = useState<FiadoSaved | null>(null);
   const [photoState, setPhotoState] = useState<PhotoState>('idle');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [photoAmount, setPhotoAmount] = useState<string | null>(null);
@@ -68,6 +72,19 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
     if (event.isFinal) {
       setInterimText('');
       setPhase('processing');
+      // Credit sale ("fié 10 de azúcar a doña Rosario") → save to fiados, not the
+      // normal transaction flow.
+      const amountMatch = transcript.match(/\d+(?:[.,]\d+)?/);
+      if (isFiadoText(transcript) && amountMatch) {
+        const amount = amountMatch[0].replace(',', '.');
+        const { person, product } = extractFiadoParts(transcript);
+        useFiadoStore
+          .getState()
+          .addFiado({ person: person || 'Sin nombre', amount: parseFloat(amount), product });
+        setFiadoSaved({ person: person || 'Sin nombre', amount, product });
+        setPhase('fiado');
+        return;
+      }
       const parsed = parseVoiceText(transcript);
       if (parsed) {
         setParsedData(parsed);
@@ -149,6 +166,7 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
     ExpoSpeechRecognitionModule.abort();
     setPhase('ready');
     setParsedData(null);
+    setFiadoSaved(null);
     setVoiceError(null);
     setInterimText('');
   }
@@ -404,6 +422,29 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
 
               <Pressable onPress={onManual}>
                 <Text style={styles.editManual}>Editar manualmente</Text>
+              </Pressable>
+            </View>
+          )}
+
+          {tab === 'voz' && phase === 'fiado' && fiadoSaved && (
+            <View style={{ gap: 14, paddingBottom: 8, alignItems: 'center' }}>
+              <View style={styles.checkPill}>
+                <Text style={{ color: FC.green, fontSize: 16, fontWeight: '700' }}>✓</Text>
+              </View>
+              <Text style={styles.parsedTitle}>Fiado anotado</Text>
+              <View style={[styles.parsedCard, { width: '100%' }]}>
+                <Text style={styles.parsedLabel}>📒 {fiadoSaved.person} te debe</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, marginTop: 4 }}>
+                  <Text style={styles.parsedCurrency}>S/</Text>
+                  <Text style={styles.parsedAmount}>{fiadoSaved.amount}</Text>
+                </View>
+                {fiadoSaved.product && <Text style={styles.parsedNote}>{fiadoSaved.product}</Text>}
+              </View>
+              <Pressable onPress={onClose} style={[styles.primaryBtn, { width: '100%' }]}>
+                <Text style={styles.primaryBtnText}>Listo</Text>
+              </Pressable>
+              <Pressable onPress={resetToReady}>
+                <Text style={styles.editManual}>Anotar otro</Text>
               </Pressable>
             </View>
           )}
