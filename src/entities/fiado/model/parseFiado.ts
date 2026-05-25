@@ -26,23 +26,31 @@ function clean(s: string): string {
 
 export type FiadoParts = { product?: string; person?: string };
 
+// The debtor is introduced by a preposition: "a Juan", "para Rosa", colloquial
+// "pa' Lucía". We take the LAST one in the phrase so an earlier "a"/"para" inside
+// a product ("crema para manos a Rosa") doesn't swallow the name.
 /**
  * Pulls the product and the person out of a fiado phrase. Works on the original
  * (cased) text so a name like "doña Rosario" keeps its capitalization.
  *   "Fié 10 de azúcar a doña Rosario" → { product: 'azúcar', person: 'doña Rosario' }
  *   "Fié 20 a Juan"                   → { person: 'Juan' }
+ *   "Fié 15 para Rosa"                → { person: 'Rosa' }
+ * Speech recognition often drops the standalone "a", so the in-app flow shows
+ * these as an editable form — this only needs to be a good first guess.
  */
 export function extractFiadoParts(text: string): FiadoParts {
   const t = text.trim();
 
-  // Person: everything after the " a " preposition (the debtor goes last).
+  // Person: everything after the LAST person preposition. The greedy `[^]*`
+  // prefix backtracks to the final "a"/"para", so "crema para manos a Rosa"
+  // yields "Rosa", not "manos a Rosa".
   let person: string | undefined;
-  const pm = t.match(/\sa\s+([^]+)$/i);
+  const pm = t.match(/^[^]*\s(?:a|para|pa'?)\s+([^]+)$/i);
   if (pm) person = clean(pm[1]);
 
-  // Product: "de <product> a …" or "de <product>" at the end.
+  // Product: "de <product> a/para …" or "de <product>" at the end.
   let product: string | undefined;
-  const pr = t.match(/\bde\s+(.+?)(?:\s+a\s+|$)/i);
+  const pr = t.match(/\bde\s+(.+?)(?:\s+(?:a|para|pa'?)\s+|$)/i);
   if (pr) product = clean(pr[1]);
 
   return {

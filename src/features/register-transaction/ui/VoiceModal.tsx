@@ -51,13 +51,18 @@ const MERCADERIA = ENTRY_TYPES.find((t) => t.id === 'mercaderia')!;
 type Phase = 'ready' | 'listening' | 'processing' | 'parsed' | 'fiado';
 type PhotoState = 'idle' | 'processing' | 'done';
 
-type FiadoSaved = { person: string; amount: string; product?: string };
+// A fiado pulled from speech, shown as an EDITABLE draft: recognition often gets
+// the name wrong (or drops it), so the user reviews/fixes before it's saved.
+type FiadoDraft = { person: string; amount: string; product: string };
 
 export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onSave }: Props) {
   const [tab, setTab] = useState<'voz' | 'foto'>(defaultTab);
   const [phase, setPhase] = useState<Phase>('ready');
   const [parsedData, setParsedData] = useState<ParsedVoiceData | null>(null);
-  const [fiadoSaved, setFiadoSaved] = useState<FiadoSaved | null>(null);
+  // Editable amount for a parsed entry — recognition can mishear the number, so
+  // the user can correct it right on the confirmation card before saving.
+  const [editAmount, setEditAmount] = useState('');
+  const [fiadoDraft, setFiadoDraft] = useState<FiadoDraft | null>(null);
   const [photoState, setPhotoState] = useState<PhotoState>('idle');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [photoAmount, setPhotoAmount] = useState<string | null>(null);
@@ -72,22 +77,20 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
     if (event.isFinal) {
       setInterimText('');
       setPhase('processing');
-      // Credit sale ("fié 10 de azúcar a doña Rosario") → save to fiados, not the
-      // normal transaction flow.
+      // Credit sale ("fié 10 de azúcar a doña Rosario") → show an editable fiado
+      // draft (NOT saved yet), so the user can fix the name/amount before saving.
       const amountMatch = transcript.match(/\d+(?:[.,]\d+)?/);
       if (isFiadoText(transcript) && amountMatch) {
         const amount = amountMatch[0].replace(',', '.');
         const { person, product } = extractFiadoParts(transcript);
-        useFiadoStore
-          .getState()
-          .addFiado({ person: person || 'Sin nombre', amount: parseFloat(amount), product });
-        setFiadoSaved({ person: person || 'Sin nombre', amount, product });
+        setFiadoDraft({ person: person ?? '', amount, product: product ?? '' });
         setPhase('fiado');
         return;
       }
       const parsed = parseVoiceText(transcript);
       if (parsed) {
         setParsedData(parsed);
+        setEditAmount(parsed.amount);
         setPhase('parsed');
       } else {
         setVoiceError('No entendí el monto. Di, por ejemplo, "vendí 20 soles".');
@@ -166,9 +169,25 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
     ExpoSpeechRecognitionModule.abort();
     setPhase('ready');
     setParsedData(null);
-    setFiadoSaved(null);
+    setEditAmount('');
+    setFiadoDraft(null);
     setVoiceError(null);
     setInterimText('');
+  }
+
+  function handleSaveFiado() {
+    if (!fiadoDraft) return;
+    const n = parseFloat(fiadoDraft.amount) || 0;
+    if (n <= 0) {
+      setVoiceError('Escribe un monto válido para el fiado.');
+      return;
+    }
+    useFiadoStore.getState().addFiado({
+      person: fiadoDraft.person.trim() || 'Sin nombre',
+      amount: n,
+      product: fiadoDraft.product.trim() || undefined,
+    });
+    onClose();
   }
 
   async function startListening() {
@@ -404,9 +423,17 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
                     <Text style={styles.parsedSublabel}>{parsedData.type.sublabel}</Text>
                   </View>
                 </View>
+                <Text style={styles.editHint}>Monto (puedes corregirlo):</Text>
                 <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, marginBottom: 6 }}>
                   <Text style={styles.parsedCurrency}>S/</Text>
-                  <Text style={styles.parsedAmount}>{parsedData.amount}</Text>
+                  <TextInput
+                    value={editAmount}
+                    onChangeText={(v) => setEditAmount(v.replace(/[^0-9.]/g, ''))}
+                    keyboardType="decimal-pad"
+                    placeholder="0.00"
+                    placeholderTextColor={FC.inkMuted}
+                    style={styles.parsedAmountInput}
+                  />
                 </View>
                 {parsedData.note && <Text style={styles.parsedNote}>{parsedData.note}</Text>}
               </View>
@@ -415,7 +442,11 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
                 <Pressable onPress={resetToReady} style={styles.secondaryBtn}>
                   <Text style={styles.secondaryBtnText}>Hablar de nuevo</Text>
                 </Pressable>
-                <Pressable onPress={() => onSave(parsedData)} style={styles.primaryBtn}>
+                <Pressable
+                  disabled={!(parseFloat(editAmount) > 0)}
+                  onPress={() => onSave({ ...parsedData, amount: editAmount })}
+                  style={[styles.primaryBtn, !(parseFloat(editAmount) > 0) && { opacity: 0.5 }]}
+                >
                   <Text style={styles.primaryBtnText}>✓ Guardar</Text>
                 </Pressable>
               </View>
@@ -426,26 +457,71 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
             </View>
           )}
 
-          {tab === 'voz' && phase === 'fiado' && fiadoSaved && (
-            <View style={{ gap: 14, paddingBottom: 8, alignItems: 'center' }}>
-              <View style={styles.checkPill}>
-                <Text style={{ color: FC.green, fontSize: 16, fontWeight: '700' }}>✓</Text>
-              </View>
-              <Text style={styles.parsedTitle}>Fiado anotado</Text>
-              <View style={[styles.parsedCard, { width: '100%' }]}>
-                <Text style={styles.parsedLabel}>📒 {fiadoSaved.person} te debe</Text>
-                <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, marginTop: 4 }}>
-                  <Text style={styles.parsedCurrency}>S/</Text>
-                  <Text style={styles.parsedAmount}>{fiadoSaved.amount}</Text>
+          {tab === 'voz' && phase === 'fiado' && fiadoDraft && (
+            <View style={{ gap: 14, paddingBottom: 8 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <View style={styles.checkPill}>
+                  <Text style={{ color: FC.green, fontSize: 16, fontWeight: '700' }}>📒</Text>
                 </View>
-                {fiadoSaved.product && <Text style={styles.parsedNote}>{fiadoSaved.product}</Text>}
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.parsedTitle}>Anota el fiado</Text>
+                  <Text style={styles.parsedSub}>Revisa el nombre y el monto antes de guardar</Text>
+                </View>
               </View>
-              <Pressable onPress={onClose} style={[styles.primaryBtn, { width: '100%' }]}>
-                <Text style={styles.primaryBtnText}>Listo</Text>
-              </Pressable>
-              <Pressable onPress={resetToReady}>
-                <Text style={styles.editManual}>Anotar otro</Text>
-              </Pressable>
+
+              <View style={[styles.parsedCard, { gap: 4 }]}>
+                <Text style={styles.editHint}>¿Quién te debe?</Text>
+                <TextInput
+                  value={fiadoDraft.person}
+                  onChangeText={(v) => setFiadoDraft({ ...fiadoDraft, person: v })}
+                  placeholder="ej: doña Rosario"
+                  placeholderTextColor={FC.inkMuted}
+                  style={styles.fiadoInput}
+                />
+
+                <Text style={[styles.editHint, { marginTop: 10 }]}>¿Cuánto te debe?</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
+                  <Text style={styles.parsedCurrency}>S/</Text>
+                  <TextInput
+                    value={fiadoDraft.amount}
+                    onChangeText={(v) =>
+                      setFiadoDraft({ ...fiadoDraft, amount: v.replace(/[^0-9.]/g, '') })
+                    }
+                    keyboardType="decimal-pad"
+                    placeholder="0.00"
+                    placeholderTextColor={FC.inkMuted}
+                    style={styles.parsedAmountInput}
+                  />
+                </View>
+
+                <Text style={[styles.editHint, { marginTop: 10 }]}>¿Qué le fiaste? (opcional)</Text>
+                <TextInput
+                  value={fiadoDraft.product}
+                  onChangeText={(v) => setFiadoDraft({ ...fiadoDraft, product: v })}
+                  placeholder="ej: azúcar"
+                  placeholderTextColor={FC.inkMuted}
+                  style={styles.fiadoInput}
+                />
+              </View>
+
+              {voiceError && (
+                <View style={styles.errorBox}>
+                  <Text style={styles.errorText}>{voiceError}</Text>
+                </View>
+              )}
+
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <Pressable onPress={resetToReady} style={styles.secondaryBtn}>
+                  <Text style={styles.secondaryBtnText}>Hablar de nuevo</Text>
+                </Pressable>
+                <Pressable
+                  disabled={!(parseFloat(fiadoDraft.amount) > 0)}
+                  onPress={handleSaveFiado}
+                  style={[styles.primaryBtn, !(parseFloat(fiadoDraft.amount) > 0) && { opacity: 0.5 }]}
+                >
+                  <Text style={styles.primaryBtnText}>✓ Guardar fiado</Text>
+                </Pressable>
+              </View>
             </View>
           )}
 
@@ -741,7 +817,27 @@ const styles = StyleSheet.create({
   parsedSublabel: { fontSize: 12, color: FC.inkSoft, fontWeight: '500', marginBottom: 8 },
   parsedCurrency: { fontSize: 18, fontWeight: '600', color: FC.inkSoft },
   parsedAmount: { fontSize: 46, fontWeight: '700', color: FC.green, letterSpacing: -1.6, lineHeight: 48 },
+  parsedAmountInput: {
+    flex: 1,
+    fontSize: 46,
+    fontWeight: '700',
+    color: FC.green,
+    letterSpacing: -1.6,
+    padding: 0,
+  },
   parsedNote: { fontSize: 13, color: FC.inkSoft, fontWeight: '500' },
+  editHint: { fontSize: 12, color: FC.inkSoft, fontWeight: '600' },
+  fiadoInput: {
+    borderWidth: 1.5,
+    borderColor: FC.border,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 16,
+    fontWeight: '600',
+    color: FC.ink,
+    backgroundColor: FC.bg,
+  },
   secondaryBtn: {
     flex: 1,
     height: 50,
