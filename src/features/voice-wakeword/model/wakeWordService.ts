@@ -1,9 +1,11 @@
 import { PermissionsAndroid, Platform } from 'react-native';
 import { ENTRY_TYPES } from '@entities/transaction';
+import { useFiadoStore } from '@entities/fiado';
 import { FC } from '@shared/config';
 import { parseWakeCommand, hasWakeWord, type WakeCommand } from './parseWakeCommand';
 import { parseFiadoCommand, type FiadoCommand } from './parseFiadoCommand';
 import { recordEntry, recordFiado } from './recordEntry';
+import { captureWithGoogle } from './googleCapture';
 
 // Native modules are required lazily so importing this file never crashes on web
 // or in environments where the native side is absent. Everything below only runs
@@ -33,6 +35,9 @@ let runnerRegistered = false;
 let listeners: Sub[] = [];
 let modelLoaded = false;
 let running = false;
+// True while Google owns the microphone during a two-step command capture, so
+// Vosk neither restarts nor reacts to its own trailing transcripts.
+let capturing = false;
 let stopForegroundTask: (() => void) | null = null;
 
 function errText(err: unknown): string {
@@ -167,7 +172,7 @@ function detachListeners(): void {
 
 let restartTimer: ReturnType<typeof setTimeout> | null = null;
 async function restartSoon(): Promise<void> {
-  if (!running) return;
+  if (!running || capturing) return;
   if (restartTimer) return;
   restartTimer = setTimeout(async () => {
     restartTimer = null;
@@ -185,11 +190,114 @@ async function restartSoon(): Promise<void> {
 let lastCmdKey = '';
 let lastCmdAt = 0;
 let lastHeardAt = 0;
+let lastCaptureAt = 0;
 
+// Words we bias the Google recognizer toward — the command vocabulary plus the
+// saved customer names — so it nails "fié"/"mercadería" and known clients while
+// still transcribing brand-new names.
+const COMMAND_BIAS = [
+  'fié', 'fiado', 'vendí', 'gasté', 'compré', 'retiré', 'saqué', 'pagué',
+  'cobré', 'mercadería', 'medicamentos', 'soles', 'para la casa',
+];
+
+/** Unique, named clients from the fiado store, to bias speech toward regulars. */
+function customerNames(): string[] {
+  try {
+    const { fiados } = useFiadoStore.getState();
+    const seen = new Set<string>();
+    const names: string[] = [];
+    for (const f of fiados) {
+      const n = (f.person || '').trim();
+      const key = n.toLowerCase();
+      if (!n || key === 'sin nombre' || seen.has(key)) continue;
+      seen.add(key);
+      names.push(n);
+      if (names.length >= 80) break;
+    }
+    return names;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * A Vosk transcript from the always-on listener. Vosk only does WAKE-WORD
+ * detection reliably; the command itself — above all a NEW customer's name — is
+ * far better captured by the online Google recognizer. So:
+ *   • one-breath "FinCoach, vendí 20" (a full, parseable command) → record from
+ *     Vosk right away: fast and works offline, and
+ *   • bare "FinCoach" (the user paused) → hand the mic to Google to capture an
+ *     accurate command, biased toward the saved customer names.
+ */
 async function handleTranscript(text: string): Promise<void> {
+  if (capturing) return; // Google owns the mic; ignore Vosk's trailing echoes
   const phrase = (text || '').trim();
   if (!phrase) return;
+  if (!hasWakeWord(phrase)) return; // ambient speech, ignore
 
+  // Wake word but no full command in the same breath → two-step Google capture.
+  if (!parseFiadoCommand(phrase) && !parseWakeCommand(phrase)) {
+    if (Date.now() - lastCaptureAt < 3000) return; // throttle ambient re-triggers
+    lastCaptureAt = Date.now();
+    await startCommandCapture();
+    return;
+  }
+
+  await recordFromText(phrase);
+}
+
+/**
+ * Pauses Vosk, hands the microphone to Google for one accurate command capture
+ * (biased toward saved customer names), records the result, then resumes Vosk.
+ * Falls back to a "say it again" nudge if Google returns nothing (e.g. offline),
+ * in which case the user can repeat it in one breath for Vosk to catch.
+ */
+async function startCommandCapture(): Promise<void> {
+  if (capturing || !running) return;
+  capturing = true;
+  try {
+    vosk().stop();
+  } catch {
+    /* not started */
+  }
+  if (restartTimer) {
+    clearTimeout(restartTimer);
+    restartTimer = null;
+  }
+  await notifyListening();
+  // Give Android a beat to release the mic from Vosk before Google grabs it,
+  // otherwise the recognizer can come back "busy" on some devices.
+  await new Promise((r) => setTimeout(r, 300));
+
+  let heard: string | null = null;
+  try {
+    heard = await captureWithGoogle([...COMMAND_BIAS, ...customerNames()]);
+  } catch {
+    heard = null;
+  }
+  capturing = false;
+
+  if (heard) {
+    // Prepend the wake word so the shared parsers (which require it) accept the
+    // Google-captured command, which the user spoke without repeating "FinCoach".
+    await recordFromText(`fincoach ${heard}`);
+  } else if (Date.now() - lastHeardAt > 4000) {
+    lastHeardAt = Date.now();
+    await notifyRetry();
+  }
+
+  if (running) {
+    try {
+      await vosk().start({});
+    } catch {
+      /* will retry on next event */
+    }
+  }
+}
+
+/** Parses a full phrase (Vosk one-breath, or 'fincoach ' + Google text) into a
+ *  movement and records it, with de-dup so the same utterance can't land twice. */
+async function recordFromText(phrase: string): Promise<void> {
   // Credit sales are checked first ("FinCoach, fié 10 de azúcar a doña Rosario")
   // so the "fiar" verb isn't misread as a normal expense.
   const fiado = parseFiadoCommand(phrase);
@@ -236,6 +344,57 @@ async function notifyHeard(phrase: string): Promise<void> {
     await notifee.displayNotification({
       title: '🎙️ Te escuché, pero no entendí el monto',
       body: `"${phrase}" — di, por ejemplo, "FinCoach, vendí 20 soles".`,
+      android: {
+        channelId,
+        smallIcon: 'ic_launcher',
+        pressAction: { id: 'default' },
+        timeoutAfter: 6000,
+      },
+    });
+  } catch {
+    /* notifications are best-effort */
+  }
+}
+
+// Shown the moment Vosk hears "FinCoach" and hands the mic to Google, so the
+// user knows it's their turn to speak the movement.
+async function notifyListening(): Promise<void> {
+  try {
+    const { default: notifee, AndroidImportance } = notifeeApi();
+    const channelId = await notifee.createChannel({
+      id: TOAST_CHANNEL_ID,
+      name: 'FinCoach registros',
+      importance: AndroidImportance.HIGH,
+      vibration: true,
+    });
+    await notifee.displayNotification({
+      title: '🎤 Te escucho…',
+      body: 'Dime el movimiento, por ejemplo: "fié 20 a Luis".',
+      android: {
+        channelId,
+        smallIcon: 'ic_launcher',
+        pressAction: { id: 'default' },
+        timeoutAfter: 8000,
+      },
+    });
+  } catch {
+    /* notifications are best-effort */
+  }
+}
+
+// Google returned nothing usable (no speech, or offline). Nudge the user to
+// repeat it in one breath, which Vosk can still catch without internet.
+async function notifyRetry(): Promise<void> {
+  try {
+    const { default: notifee, AndroidImportance } = notifeeApi();
+    const channelId = await notifee.createChannel({
+      id: TOAST_CHANNEL_ID,
+      name: 'FinCoach registros',
+      importance: AndroidImportance.HIGH,
+    });
+    await notifee.displayNotification({
+      title: '🤔 No te entendí',
+      body: 'Repítelo de corrido, por ejemplo: "FinCoach, fié 20 soles a Luis".',
       android: {
         channelId,
         smallIcon: 'ic_launcher',
@@ -330,7 +489,7 @@ export async function startWakeWordService(): Promise<void> {
   await notifee.displayNotification({
     id: FG_NOTIF_ID,
     title: 'FinCoach está escuchando',
-    body: 'Di: "FinCoach, registra una venta de 20 soles"',
+    body: 'Di "FinCoach", espera el aviso y habla: "fié 20 a Luis"',
     android: {
       channelId,
       asForegroundService: true,
@@ -347,6 +506,7 @@ export async function startWakeWordService(): Promise<void> {
 export async function stopWakeWordService(): Promise<void> {
   if (!isSupported()) return;
   running = false;
+  capturing = false;
   if (restartTimer) {
     clearTimeout(restartTimer);
     restartTimer = null;
