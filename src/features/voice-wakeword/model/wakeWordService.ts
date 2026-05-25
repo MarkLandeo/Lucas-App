@@ -4,7 +4,7 @@ import { FC } from '@shared/config';
 import { parseWakeCommand, hasWakeWord, type WakeCommand } from './parseWakeCommand';
 import { parseFiadoCommand, type FiadoCommand } from './parseFiadoCommand';
 import { recordEntry, recordFiado } from './recordEntry';
-import { captureWithGoogle } from './googleCapture';
+import { captureWithGoogle, cancelGoogleCapture } from './googleCapture';
 
 // Native modules are required lazily so importing this file never crashes on web
 // or in environments where the native side is absent. Everything below only runs
@@ -261,6 +261,9 @@ async function startCommandCapture(): Promise<void> {
     heard = null;
   }
   capturing = false;
+  // If the service was torn down mid-capture (e.g. the in-app mic opened), stop
+  // here: don't record, notify, or restart Vosk — the foreground mic owns it now.
+  if (!running) return;
 
   if (heard) {
     // Prepend the wake word so the shared parsers (which require it) accept the
@@ -492,6 +495,9 @@ export async function stopWakeWordService(): Promise<void> {
   if (!isSupported()) return;
   running = false;
   capturing = false;
+  // Release Google's mic if a background capture is in flight, so the in-app mic
+  // (which is why we're stopping) gets the microphone to itself.
+  cancelGoogleCapture();
   if (restartTimer) {
     clearTimeout(restartTimer);
     restartTimer = null;

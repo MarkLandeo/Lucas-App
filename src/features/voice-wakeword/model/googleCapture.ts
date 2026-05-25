@@ -22,6 +22,16 @@ function speech(): SpeechApi {
 
 type Sub = { remove: () => void };
 
+// Lets an in-flight background capture be force-stopped — critical so opening the
+// in-app mic can release Google's microphone before it starts its own session
+// (otherwise the two Google sessions would collide, the bug seen before).
+let cancelActive: (() => void) | null = null;
+
+/** Aborts a background Google capture if one is running. No-op otherwise. */
+export function cancelGoogleCapture(): void {
+  cancelActive?.();
+}
+
 export function captureWithGoogle(timeoutMs = 10000): Promise<string | null> {
   let mod: SpeechApi['ExpoSpeechRecognitionModule'];
   try {
@@ -38,6 +48,7 @@ export function captureWithGoogle(timeoutMs = 10000): Promise<string | null> {
     function finish(result: string | null) {
       if (settled) return;
       settled = true;
+      cancelActive = null;
       if (timer) clearTimeout(timer);
       subs.forEach((s) => {
         try {
@@ -53,6 +64,9 @@ export function captureWithGoogle(timeoutMs = 10000): Promise<string | null> {
       }
       resolve(result);
     }
+
+    // Expose this session's abort so the service can release the mic on demand.
+    cancelActive = () => finish(null);
 
     try {
       subs.push(
