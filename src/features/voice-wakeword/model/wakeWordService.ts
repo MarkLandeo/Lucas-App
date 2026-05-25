@@ -1,6 +1,5 @@
 import { PermissionsAndroid, Platform, Vibration } from 'react-native';
 import { ENTRY_TYPES } from '@entities/transaction';
-import { useFiadoStore } from '@entities/fiado';
 import { FC } from '@shared/config';
 import { parseWakeCommand, hasWakeWord, type WakeCommand } from './parseWakeCommand';
 import { parseFiadoCommand, type FiadoCommand } from './parseFiadoCommand';
@@ -204,42 +203,14 @@ let lastCmdAt = 0;
 let lastHeardAt = 0;
 let lastCaptureAt = 0;
 
-// Words we bias the Google recognizer toward — the command vocabulary plus the
-// saved customer names — so it nails "fié"/"mercadería" and known clients while
-// still transcribing brand-new names.
-const COMMAND_BIAS = [
-  'fié', 'fiado', 'vendí', 'gasté', 'compré', 'retiré', 'saqué', 'pagué',
-  'cobré', 'mercadería', 'medicamentos', 'soles', 'para la casa',
-];
-
-/** Unique, named clients from the fiado store, to bias speech toward regulars. */
-function customerNames(): string[] {
-  try {
-    const { fiados } = useFiadoStore.getState();
-    const seen = new Set<string>();
-    const names: string[] = [];
-    for (const f of fiados) {
-      const n = (f.person || '').trim();
-      const key = n.toLowerCase();
-      if (!n || key === 'sin nombre' || seen.has(key)) continue;
-      seen.add(key);
-      names.push(n);
-      if (names.length >= 80) break;
-    }
-    return names;
-  } catch {
-    return [];
-  }
-}
-
 /**
  * A Vosk transcript from the always-on listener. Vosk only does WAKE-WORD
  * detection reliably; the command itself — above all a NEW customer's name — is
  * far better captured by the online Google recognizer. So:
  *   • one-breath "FinCoach, vendí 20" (a full, parseable command) → record from
  *     Vosk right away: fast and works offline, and
- *   • bare "FinCoach" (the user paused) → hand the mic to Google to capture an
- *     accurate command, biased toward the saved customer names.
+ *   • bare "FinCoach" (the user paused) → hand the mic to Google to capture the
+ *     command with the SAME precision as the in-app mic (new names included).
  */
 async function handleTranscript(text: string): Promise<void> {
   if (capturing) return; // Google owns the mic; ignore Vosk's trailing echoes
@@ -259,10 +230,11 @@ async function handleTranscript(text: string): Promise<void> {
 }
 
 /**
- * Pauses Vosk, hands the microphone to Google for one accurate command capture
- * (biased toward saved customer names), records the result, then resumes Vosk.
- * Falls back to a "say it again" nudge if Google returns nothing (e.g. offline),
- * in which case the user can repeat it in one breath for Vosk to catch.
+ * Pauses Vosk, hands the microphone to Google for one command capture using the
+ * SAME config as the in-app mic (so precision matches), records the result via
+ * the normal write path, then resumes Vosk. Falls back to a "say it again" nudge
+ * if Google returns nothing (e.g. offline), so the user can repeat it in one
+ * breath for Vosk to catch.
  */
 async function startCommandCapture(): Promise<void> {
   if (capturing || !running) return;
@@ -284,7 +256,7 @@ async function startCommandCapture(): Promise<void> {
 
   let heard: string | null = null;
   try {
-    heard = await captureWithGoogle([...COMMAND_BIAS, ...customerNames()]);
+    heard = await captureWithGoogle();
   } catch {
     heard = null;
   }
