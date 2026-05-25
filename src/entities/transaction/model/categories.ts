@@ -46,7 +46,7 @@ const KEYWORDS: Array<{ id: EntryCategoryId; re: RegExp }> = [
   { id: 'servicios', re: /\b(luz|agua|internet|telefono|tel[eé]fono|recibo|gas|alquiler|renta|wifi|cable|servicio)\w*/i },
   { id: 'transporte', re: /\b(pasaje|taxi|combi|gasolina|transporte|micro|bus|mototaxi|flete|movilidad|peaje)\w*/i },
   { id: 'salud', re: /\b(medicina|farmacia|doctor|salud|pastilla|remedio|clinica|cl[ií]nica|hospital|dentista)\w*/i },
-  { id: 'ocio', re: /\b(cine|fiesta|cerveza|trago|salida|juego|ocio|paseo|bar|discoteca|netflix)\w*/i },
+  { id: 'ocio', re: /\b(cine|fiesta|cerveza|trago|salida|juego|ocio|paseo|bar|discoteca|netflix|amig)\w*/i },
   { id: 'mercaderia', re: /\b(mercaderi|stock|inventario|proveedor|producto|surtido|reabastec)\w*/i },
   { id: 'hogar', re: /\b(casa|hogar|limpieza|detergente|cocina|mueble)\w*/i },
 ];

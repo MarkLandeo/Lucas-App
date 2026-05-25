@@ -14,13 +14,11 @@ export function RegisterFlow() {
     amount,
     note,
     category,
-    method,
     setStep,
     setEntryType,
     setAmount,
     setNote,
     setCategory,
-    setMethod,
     close,
   } = useRegisterStore();
 
@@ -80,8 +78,6 @@ export function RegisterFlow() {
           setNote={setNote}
           category={category}
           setCategory={setCategory}
-          method={method}
-          setMethod={setMethod}
           onSave={handleManualSave}
           onBack={() => setStep(1)}
           onClose={close}

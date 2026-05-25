@@ -16,17 +16,16 @@ function stripAccents(s: string): string {
 // the model's accent on the English-ish word.
 const WAKE_RE = /\bfin[\s-]?c\w*/;
 
-// Spending money already set aside for home ("gasté 30 de la casa"): the
-// "de/del ... casa/hogar" phrase plus a spend verb, checked before CASA below so
-// it isn't swallowed by the bare "casa" keyword.
-const GASTO_CASA_FROM_RE = /\b(de|del)\s+(?:la\s+|mi\s+|nuestra\s+)?(?:casa|hogar)\b/;
-const SPEND_VERB_RE = /\b(gast\w*|pagu\w*|pag\w*|compr\w*|saqu\w*|sac\w*|retir\w*|us\w*)\b/;
-
-// Type families mirror parseVoiceText so voice-by-wake-word classifies the same
-// way as the in-app modal. "casa" is checked first (most specific intent).
-const CASA_RE = /\b(retir\w*|saqu\w*|sac\w*|casa|hogar)\b/;
+// Mirrors parseVoiceText so wake-word commands classify the same way as the
+// in-app modal: spend verbs vs. set-aside verbs, plus home/personal cues that
+// make a movement a household expense instead of a business one.
+const SPEND_VERB_RE = /\b(gast\w*|pagu\w*|pag\w*|compr\w*|us\w*)\b/;
+const RETIRO_VERB_RE = /\b(retir\w*|saqu\w*|sac\w*|apart\w*|separ\w*)\b/;
+const FROM_HOME_RE = /\b(de|del)\s+(?:la\s+|mi\s+|nuestra\s+)?(?:casa|hogar)\b/;
+const PARA_CASA_RE = /\bpara\s+(?:la\s+|el\s+|mi\s+|tu\s+|su\s+|nuestra\s+|nuestro\s+)?(?:casa|hogar)\b/;
+const HOME_LIFE_RE =
+  /\b(luz|agua|recibo|internet|wifi|cable|comida|almuerzo|desayuno|cena|amig\w*|familia|hij\w*|esposa|esposo|salud|medicina|farmacia|doctor|medic\w*|pastilla|remedio|ocio|fiesta|cine|cerveza|trago|salida|paseo|ropa|colegio|escuela|pension)\b/;
 const MERCADERIA_RE = /\b(mercaderi\w*|stock|inventario|proveedor)\b/;
-const GASTO_RE = /\b(gast\w*|pagu\w*|pag\w*|compr\w*)\b/;
 const VENTA_RE = /\b(vend\w*|cobr\w*|ingres\w*|recib\w*|venta)\b/;
 
 const FILLER_RE =
@@ -57,11 +56,19 @@ export function parseWakeCommand(text: string): WakeCommand | null {
   if (amount == null || amount <= 0) return null;
 
   let typeId: EntryTypeId;
-  if (GASTO_CASA_FROM_RE.test(norm) && SPEND_VERB_RE.test(norm)) typeId = 'gasto_casa';
-  else if (CASA_RE.test(norm)) typeId = 'casa';
-  else if (MERCADERIA_RE.test(norm)) typeId = 'mercaderia';
-  else if (GASTO_RE.test(norm)) typeId = 'gasto';
-  else typeId = 'venta';
+  if (FROM_HOME_RE.test(norm) && (SPEND_VERB_RE.test(norm) || RETIRO_VERB_RE.test(norm))) {
+    typeId = 'gasto_casa';
+  } else if (SPEND_VERB_RE.test(norm) && (PARA_CASA_RE.test(norm) || HOME_LIFE_RE.test(norm))) {
+    typeId = 'gasto_casa';
+  } else if (RETIRO_VERB_RE.test(norm)) {
+    typeId = 'casa';
+  } else if (MERCADERIA_RE.test(norm)) {
+    typeId = 'mercaderia';
+  } else if (SPEND_VERB_RE.test(norm)) {
+    typeId = 'gasto';
+  } else {
+    typeId = 'venta';
+  }
 
   const note =
     norm

@@ -1,6 +1,4 @@
-import { useState } from 'react';
-import { View, Text, TextInput, Pressable, ScrollView, StyleSheet, Image } from 'react-native';
-import * as ImagePicker from 'expo-image-picker';
+import { View, Text, TextInput, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { FC } from '@shared/config';
 import { Button, TextInput as FCTextInput } from '@shared/ui';
 import { ENTRY_CATEGORIES, type EntryType, type EntryCategoryId } from '@entities/transaction';
@@ -15,19 +13,14 @@ type Props = {
   setNote: (v: string) => void;
   category: EntryCategoryId | null;
   setCategory: (c: EntryCategoryId | null) => void;
-  method: 'voz' | 'teclear' | 'foto';
-  setMethod: (m: 'voz' | 'teclear' | 'foto') => void;
   onSave: () => void;
   onBack: () => void;
   onClose: () => void;
 };
 
-const METHODS = [
-  { id: 'voz' as const, label: 'Voz', icon: '🎤' },
-  { id: 'teclear' as const, label: 'Teclear', icon: '⌨️' },
-  { id: 'foto' as const, label: 'Foto boleta', icon: '📷' },
-];
-
+// Reached only after the user already chose to type the entry, so this screen
+// just asks the amount (+ category for expenses) and a note — no "how do you
+// want to record it?" step, which was redundant here.
 export function RegisterStep2({
   visible,
   entryType,
@@ -37,46 +30,12 @@ export function RegisterStep2({
   setNote,
   category,
   setCategory,
-  method,
-  setMethod,
   onSave,
   onBack,
   onClose,
 }: Props) {
   // Only expenses carry a spending category; a sale (income) doesn't.
   const showCategory = entryType.sign < 0;
-  const [photoUri, setPhotoUri] = useState<string | null>(null);
-  const [photoError, setPhotoError] = useState<string | null>(null);
-
-  async function pickFoto() {
-    setPhotoError(null);
-    setMethod('foto');
-    try {
-      const perm = await ImagePicker.requestCameraPermissionsAsync();
-      if (!perm.granted) {
-        setPhotoError('Necesitamos permiso para usar la cámara.');
-        return;
-      }
-      const result = await ImagePicker.launchCameraAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        quality: 0.7,
-      });
-      // If the user backs out of the camera, result.canceled is true; just no-op.
-      if (!result.canceled && result.assets[0]?.uri) {
-        setPhotoUri(result.assets[0].uri);
-      }
-    } catch {
-      setPhotoError('No se pudo abrir la cámara. Intenta de nuevo.');
-    }
-  }
-
-  function handleMethod(m: 'voz' | 'teclear' | 'foto') {
-    if (m === 'foto') {
-      pickFoto();
-      return;
-    }
-    setMethod(m);
-  }
 
   return (
     <ModalShell
@@ -132,42 +91,6 @@ export function RegisterStep2({
         )}
 
         <View>
-          <Text style={styles.sectionLabel}>¿CÓMO QUIERES ANOTARLO?</Text>
-          <View style={styles.methodRow}>
-            {METHODS.map((m) => {
-              const sel = method === m.id;
-              return (
-                <Pressable
-                  key={m.id}
-                  onPress={() => handleMethod(m.id)}
-                  style={[
-                    styles.methodBtn,
-                    { backgroundColor: sel ? FC.green : '#fff', borderColor: sel ? FC.green : FC.border },
-                  ]}
-                >
-                  <Text style={{ fontSize: 22 }}>{m.icon}</Text>
-                  <Text style={[styles.methodLabel, { color: sel ? '#fff' : FC.ink }]}>{m.label}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-
-        {method === 'foto' && (photoUri || photoError) && (
-          <View style={styles.photoPreviewBox}>
-            {photoUri && (
-              <>
-                <Image source={{ uri: photoUri }} style={styles.photoPreview} resizeMode="cover" />
-                <Pressable onPress={pickFoto} style={styles.photoRetake}>
-                  <Text style={styles.photoRetakeText}>Tomar otra</Text>
-                </Pressable>
-              </>
-            )}
-            {photoError && <Text style={styles.errorText}>{photoError}</Text>}
-          </View>
-        )}
-
-        <View>
           <Text style={styles.sectionLabel}>NOTA (OPCIONAL)</Text>
           <FCTextInput value={note} onChange={setNote} placeholder="ej: venta de 3 blusas" />
         </View>
@@ -218,23 +141,6 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     letterSpacing: 0.3,
   },
-  methodRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  methodBtn: {
-    flex: 1,
-    height: 72,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-  },
-  methodLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
   catWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -252,37 +158,5 @@ const styles = StyleSheet.create({
   catLabel: {
     fontSize: 13,
     fontWeight: '600',
-  },
-  photoPreviewBox: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: FC.border,
-    padding: 12,
-    gap: 10,
-    alignItems: 'center',
-  },
-  photoPreview: {
-    width: '100%',
-    height: 180,
-    borderRadius: 12,
-    backgroundColor: '#E8EDF2',
-  },
-  photoRetake: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 10,
-    backgroundColor: FC.borderSoft,
-  },
-  photoRetakeText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: FC.ink,
-  },
-  errorText: {
-    fontSize: 13,
-    color: FC.red ?? '#E53E3E',
-    fontWeight: '500',
-    textAlign: 'center',
   },
 });
