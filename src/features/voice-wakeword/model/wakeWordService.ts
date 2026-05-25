@@ -28,6 +28,12 @@ const FG_CHANNEL_ID = 'fincoach-listening';
 const TOAST_CHANNEL_ID = 'fincoach-events';
 const MODEL_NAME = 'model-es';
 
+// TEMPORARY diagnostic: surface exactly what Vosk hears and what Google returns,
+// via notifications, so we can see WHERE the background path breaks on a real
+// device (does Vosk hear anything? does it catch the wake word? does Google run?).
+// Flip to false (or remove) once we've pinned the failure down.
+const DEBUG_VOICE = true;
+
 type Sub = { remove: () => void };
 
 let runnerRegistered = false;
@@ -216,6 +222,9 @@ async function handleTranscript(text: string): Promise<void> {
   if (capturing) return; // Google owns the mic; ignore Vosk's trailing echoes
   const phrase = (text || '').trim();
   if (!phrase) return;
+  // DIAGNOSTIC: show everything Vosk transcribes (even non-wake speech), so we
+  // can tell "Vosk doesn't hear me" from "Vosk hears me but misses FinCoach".
+  void notifyDebug(`Vosk oyó: ${phrase}`);
   if (!hasWakeWord(phrase)) return; // ambient speech, ignore
 
   // Wake word but no full command in the same breath → two-step Google capture.
@@ -264,6 +273,8 @@ async function startCommandCapture(): Promise<void> {
   // If the service was torn down mid-capture (e.g. the in-app mic opened), stop
   // here: don't record, notify, or restart Vosk — the foreground mic owns it now.
   if (!running) return;
+  // DIAGNOSTIC: did Google run, and what did it hear?
+  void notifyDebug(`Google oyó: ${heard ?? '(nada / falló)'}`, true);
 
   if (heard) {
     // Prepend the wake word so the shared parsers (which require it) accept the
@@ -363,6 +374,35 @@ async function notifyListening(): Promise<void> {
         smallIcon: 'ic_launcher',
         pressAction: { id: 'default' },
         timeoutAfter: 8000,
+      },
+    });
+  } catch {
+    /* notifications are best-effort */
+  }
+}
+
+// TEMPORARY diagnostic notification (see DEBUG_VOICE). Vosk lines are throttled
+// (ambient speech is constant); Google lines are forced (rare and important).
+let lastDebugAt = 0;
+async function notifyDebug(line: string, force = false): Promise<void> {
+  if (!DEBUG_VOICE) return;
+  if (!force && Date.now() - lastDebugAt < 2500) return;
+  lastDebugAt = Date.now();
+  try {
+    const { default: notifee, AndroidImportance } = notifeeApi();
+    const channelId = await notifee.createChannel({
+      id: TOAST_CHANNEL_ID,
+      name: 'FinCoach registros',
+      importance: AndroidImportance.HIGH,
+    });
+    await notifee.displayNotification({
+      title: '🔎 Diagnóstico de voz',
+      body: line,
+      android: {
+        channelId,
+        smallIcon: 'ic_launcher',
+        pressAction: { id: 'default' },
+        timeoutAfter: 5000,
       },
     });
   } catch {
