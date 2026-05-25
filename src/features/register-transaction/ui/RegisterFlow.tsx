@@ -1,5 +1,5 @@
 import { useBalanceStore } from '@entities/balance';
-import { useHistoryStore } from '@entities/transaction';
+import { useHistoryStore, detectCategory } from '@entities/transaction';
 import { useRegisterStore } from '../model/store';
 import { RegisterStep1 } from './RegisterStep1';
 import { RegisterStep2 } from './RegisterStep2';
@@ -13,11 +13,13 @@ export function RegisterFlow() {
     entryType,
     amount,
     note,
+    category,
     method,
     setStep,
     setEntryType,
     setAmount,
     setNote,
+    setCategory,
     setMethod,
     close,
   } = useRegisterStore();
@@ -28,11 +30,13 @@ export function RegisterFlow() {
 
   function handleVoiceSave(data: ParsedVoiceData) {
     const n = parseFloat(data.amount) || 0;
+    // Voice/photo entries are filed automatically from what was said/scanned.
+    const cat = detectCategory(data.type.id, data.note) ?? undefined;
     setEntryType(data.type);
     setAmount(data.amount);
     setNote(data.note || '');
     applyEntry(data.type.id, n);
-    addTransaction({ type: data.type.id, amount: n, note: data.note });
+    addTransaction({ type: data.type.id, amount: n, note: data.note, category: cat });
     setStep('confirm');
   }
 
@@ -40,7 +44,12 @@ export function RegisterFlow() {
     if (!amount || !entryType) return;
     const n = parseFloat(amount) || 0;
     applyEntry(entryType.id, n);
-    addTransaction({ type: entryType.id, amount: n, note: note || undefined });
+    addTransaction({
+      type: entryType.id,
+      amount: n,
+      note: note || undefined,
+      category: category ?? undefined,
+    });
     setStep('confirm');
   }
 
@@ -69,6 +78,8 @@ export function RegisterFlow() {
           setAmount={setAmount}
           note={note}
           setNote={setNote}
+          category={category}
+          setCategory={setCategory}
           method={method}
           setMethod={setMethod}
           onSave={handleManualSave}

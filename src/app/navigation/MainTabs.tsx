@@ -1,15 +1,17 @@
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Text, View } from 'react-native';
 import { FC } from '@shared/config';
-import { HomeIcon, HistoryIcon, ScoreIcon, ProfileIcon } from '@shared/ui';
+import { HomeIcon, HistoryIcon, ScoreIcon, ProfileIcon, ChartIcon } from '@shared/ui';
 import { HomePage } from '@pages/home';
 import { HistorialPage } from '@pages/historial';
+import { ResumenPage } from '@pages/resumen';
 import { ScorePage } from '@pages/score';
 import { PerfilPage } from '@pages/perfil';
 
 export type MainTabsParamList = {
   Inicio: undefined;
   Historial: undefined;
+  Resumen: undefined;
   Score: undefined;
   Perfil: undefined;
 };
@@ -71,11 +73,19 @@ export function MainTabs() {
         }}
       />
       <Tab.Screen
+        name="Resumen"
+        component={ResumenPage}
+        options={{
+          tabBarIcon: makeTabBarIcon(ChartIcon as IconCmp),
+          tabBarLabel: makeTabBarLabel('Resumen'),
+        }}
+      />
+      <Tab.Screen
         name="Score"
         component={ScorePage}
         options={{
           tabBarIcon: makeTabBarIcon(ScoreIcon as IconCmp),
-          tabBarLabel: makeTabBarLabel('Mi Score'),
+          tabBarLabel: makeTabBarLabel('Score'),
         }}
       />
       <Tab.Screen

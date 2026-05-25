@@ -40,6 +40,15 @@ export const ProfileIcon = ({ size = 22, color = FC.inkMuted }: IconProps) => (
   </Svg>
 );
 
+export const ChartIcon = ({ size = 22, color = FC.inkMuted }: IconProps) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path d="M4 20V4" stroke={color} strokeWidth={2} strokeLinecap="round" />
+    <Path d="M4 20h16" stroke={color} strokeWidth={2} strokeLinecap="round" />
+    <Rect x="7.5" y="12" width="3" height="5" rx="1" stroke={color} strokeWidth={2} />
+    <Rect x="13.5" y="8" width="3" height="9" rx="1" stroke={color} strokeWidth={2} />
+  </Svg>
+);
+
 export const ChevronLeft = ({ size = 14, color = FC.ink }: IconProps) => (
   <Svg width={size} height={size} viewBox="0 0 14 14" fill="none">
     <Path

@@ -2,12 +2,14 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { EntryTypeId } from './types';
+import type { EntryCategoryId } from './categories';
 
 export type Transaction = {
   id: string;
   type: EntryTypeId;
   amount: number;
   note?: string;
+  category?: EntryCategoryId;
   timestamp: number;
 };
 

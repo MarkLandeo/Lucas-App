@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useHistoryStore } from './historyStore';
+import { detectCategory, type EntryCategory, type EntryCategoryId, CATEGORY_BY_ID } from './categories';
 
 // Both figures are derived from the persisted transaction history so they can
 // never disagree with the Historial screen. They recompute when the store
@@ -80,6 +81,74 @@ export function useScore(): ScoreData {
 
     const score = Math.max(0, Math.min(100, Math.round(s)));
     return { score, daysActive, totalTx, hasVentas, hasGastos, separatesHousehold, activeLast7 };
+  }, [transactions]);
+}
+
+export type MonthlyFinancials = {
+  income: number; // ventas (entra plata al negocio)
+  businessExpenses: number; // gasto + mercadería (sale plata del negocio)
+  profit: number; // income - businessExpenses (ganancia del negocio)
+  homeWithdrawn: number; // retiros para la casa (casa)
+  homeSpent: number; // gastos de la casa (gasto_casa)
+};
+
+/**
+ * This month's money flow, kept SEPARATE from the usage score: the score is
+ * about constancy, this is the financial picture (ingresos vs egresos y
+ * ganancia del negocio). Household movements are reported apart because they
+ * aren't business costs.
+ */
+export function useMonthlyFinancials(): MonthlyFinancials {
+  const transactions = useHistoryStore((s) => s.transactions);
+  return useMemo(() => {
+    const now = new Date();
+    let income = 0;
+    let businessExpenses = 0;
+    let homeWithdrawn = 0;
+    let homeSpent = 0;
+    for (const tx of transactions) {
+      if (!isThisMonth(tx.timestamp, now)) continue;
+      if (tx.type === 'venta') income += tx.amount;
+      else if (tx.type === 'gasto' || tx.type === 'mercaderia') businessExpenses += tx.amount;
+      else if (tx.type === 'casa') homeWithdrawn += tx.amount;
+      else if (tx.type === 'gasto_casa') homeSpent += tx.amount;
+    }
+    return { income, businessExpenses, profit: income - businessExpenses, homeWithdrawn, homeSpent };
+  }, [transactions]);
+}
+
+export type CategorySlice = {
+  category: EntryCategory;
+  total: number;
+  share: number; // 0–1 of total expenses, for the bar width
+};
+
+/**
+ * This month's expenses grouped by category, biggest first, so the user can see
+ * where the money goes (and spot, say, too much "Ocio"). Uses the stored
+ * category, falling back to a keyword/type guess for older entries.
+ */
+export function useCategoryBreakdown(): { slices: CategorySlice[]; total: number } {
+  const transactions = useHistoryStore((s) => s.transactions);
+  return useMemo(() => {
+    const now = new Date();
+    const totals = new Map<EntryCategoryId, number>();
+    let total = 0;
+    for (const tx of transactions) {
+      if (!isThisMonth(tx.timestamp, now)) continue;
+      if (tx.type === 'venta') continue; // income isn't an expense category
+      const id = tx.category ?? detectCategory(tx.type, tx.note) ?? 'otros';
+      totals.set(id, (totals.get(id) ?? 0) + tx.amount);
+      total += tx.amount;
+    }
+    const slices: CategorySlice[] = Array.from(totals.entries())
+      .map(([id, amount]) => ({
+        category: CATEGORY_BY_ID[id],
+        total: amount,
+        share: total > 0 ? amount / total : 0,
+      }))
+      .sort((a, b) => b.total - a.total);
+    return { slices, total };
   }, [transactions]);
 }
 

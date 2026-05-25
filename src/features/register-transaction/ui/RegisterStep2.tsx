@@ -3,7 +3,7 @@ import { View, Text, TextInput, Pressable, ScrollView, StyleSheet, Image } from 
 import * as ImagePicker from 'expo-image-picker';
 import { FC } from '@shared/config';
 import { Button, TextInput as FCTextInput } from '@shared/ui';
-import type { EntryType } from '@entities/transaction';
+import { ENTRY_CATEGORIES, type EntryType, type EntryCategoryId } from '@entities/transaction';
 import { ModalShell } from './ModalShell';
 
 type Props = {
@@ -13,6 +13,8 @@ type Props = {
   setAmount: (v: string) => void;
   note: string;
   setNote: (v: string) => void;
+  category: EntryCategoryId | null;
+  setCategory: (c: EntryCategoryId | null) => void;
   method: 'voz' | 'teclear' | 'foto';
   setMethod: (m: 'voz' | 'teclear' | 'foto') => void;
   onSave: () => void;
@@ -33,12 +35,16 @@ export function RegisterStep2({
   setAmount,
   note,
   setNote,
+  category,
+  setCategory,
   method,
   setMethod,
   onSave,
   onBack,
   onClose,
 }: Props) {
+  // Only expenses carry a spending category; a sale (income) doesn't.
+  const showCategory = entryType.sign < 0;
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
 
@@ -100,6 +106,30 @@ export function RegisterStep2({
             />
           </View>
         </View>
+
+        {showCategory && (
+          <View>
+            <Text style={styles.sectionLabel}>¿EN QUÉ FUE EL GASTO?</Text>
+            <View style={styles.catWrap}>
+              {ENTRY_CATEGORIES.map((c) => {
+                const sel = category === c.id;
+                return (
+                  <Pressable
+                    key={c.id}
+                    onPress={() => setCategory(c.id)}
+                    style={[
+                      styles.catChip,
+                      { backgroundColor: sel ? FC.green : '#fff', borderColor: sel ? FC.green : FC.border },
+                    ]}
+                  >
+                    <Text style={{ fontSize: 14 }}>{c.emoji}</Text>
+                    <Text style={[styles.catLabel, { color: sel ? '#fff' : FC.ink }]}>{c.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        )}
 
         <View>
           <Text style={styles.sectionLabel}>¿CÓMO QUIERES ANOTARLO?</Text>
@@ -203,6 +233,24 @@ const styles = StyleSheet.create({
   },
   methodLabel: {
     fontSize: 12,
+    fontWeight: '600',
+  },
+  catWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  catChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 999,
+    borderWidth: 1.5,
+  },
+  catLabel: {
+    fontSize: 13,
     fontWeight: '600',
   },
   photoPreviewBox: {

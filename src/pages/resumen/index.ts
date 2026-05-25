@@ -1,0 +1,1 @@
+export { ResumenPage } from './ResumenPage';

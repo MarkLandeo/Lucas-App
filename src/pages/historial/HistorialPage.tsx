@@ -6,6 +6,7 @@ import { ScreenHeader } from '@widgets/ScreenHeader';
 import { FilterPills, type HistoryFilter } from '@features/filter-history';
 import {
   ENTRY_TYPES,
+  CATEGORY_BY_ID,
   useHistoryStore,
   type EntryTypeId,
   type Transaction,
@@ -128,7 +129,13 @@ export function HistorialPage() {
                       <View style={{ flex: 1 }}>
                         <Text style={styles.itemLabel}>{entry?.label ?? tx.type}</Text>
                         <Text style={styles.itemDetail}>
-                          {tx.note ? `${tx.note} · ${timeLabel(tx.timestamp)}` : timeLabel(tx.timestamp)}
+                          {[
+                            tx.category ? CATEGORY_BY_ID[tx.category]?.label : null,
+                            tx.note,
+                            timeLabel(tx.timestamp),
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
                         </Text>
                       </View>
                       <Text
