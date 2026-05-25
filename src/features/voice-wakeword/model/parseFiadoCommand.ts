@@ -22,8 +22,8 @@ export function parseFiadoCommand(text: string): FiadoCommand | null {
   if (amount == null || amount <= 0) return null;
 
   // Drop the wake word before pulling out the person, so "fincoach" can't be
-  // mistaken for part of a name.
-  const withoutWake = text.replace(/\bfin[\s-]?c\w*/i, ' ');
+  // mistaken for part of a name. Mirrors WAKE_RE's tolerance for mishearings.
+  const withoutWake = text.replace(/\bfi[nm][\s-]?[ckqg]\w*/i, ' ');
   const { person, product } = extractFiadoParts(withoutWake);
   return { amount, person, product };
 }

@@ -11,10 +11,12 @@ function stripAccents(s: string): string {
   return s.normalize('NFD').replace(/[̀-ͯ]/g, '');
 }
 
-// "FinCoach" through a Spanish acoustic model lands near "fin coach" / "fin cosh"
-// / "fin cuch". Match "fin" + any c-word so the wake word still triggers despite
-// the model's accent on the English-ish word.
-const WAKE_RE = /\bfin[\s-]?c\w*/;
+// "FinCoach" through a Spanish acoustic model lands all over the place: "fin
+// coach", "fin cosh", "fin cuch", "fin gauche", "fin que", "fim coch"… It's an
+// English-ish word, so the small offline model rarely spells it the same way
+// twice. Match "fin"/"fim" + a following c/k/q/g word to catch the common
+// mishearings without firing on ordinary Spanish ("fin de semana" → no match).
+const WAKE_RE = /\bfi[nm][\s-]?[ckqg]\w*/;
 
 // Mirrors parseVoiceText so wake-word commands classify the same way as the
 // in-app modal: spend verbs vs. set-aside verbs, plus home/personal cues that

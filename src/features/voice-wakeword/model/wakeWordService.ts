@@ -1,4 +1,4 @@
-import { PermissionsAndroid, Platform } from 'react-native';
+import { PermissionsAndroid, Platform, Vibration } from 'react-native';
 import { ENTRY_TYPES } from '@entities/transaction';
 import { useFiadoStore } from '@entities/fiado';
 import { FC } from '@shared/config';
@@ -43,6 +43,16 @@ let stopForegroundTask: (() => void) | null = null;
 function errText(err: unknown): string {
   const m = err instanceof Error ? err.message : String(err);
   return m ? m.slice(0, 140) : 'Error desconocido.';
+}
+
+// Short buzz the instant we hand the mic to Google, so the user knows exactly
+// when to start speaking (a notification alone arrives with visible latency).
+function vibrate(): void {
+  try {
+    Vibration.vibrate(250);
+  } catch {
+    /* device has no vibrator */
+  }
 }
 
 function isSupported(): boolean {
@@ -176,13 +186,15 @@ async function restartSoon(): Promise<void> {
   if (restartTimer) return;
   restartTimer = setTimeout(async () => {
     restartTimer = null;
-    if (!running) return;
+    if (!running || capturing) return;
     try {
       await vosk().start({});
     } catch {
       /* will retry on next event */
     }
-  }, 400);
+    // Shorter gap than before (was 400ms): less dead time between listens means
+    // fewer missed "FinCoach" wake words.
+  }, 150);
 }
 
 // De-dup so onResult + onFinalResult (or a quick restart) can't register the
@@ -264,10 +276,11 @@ async function startCommandCapture(): Promise<void> {
     clearTimeout(restartTimer);
     restartTimer = null;
   }
+  vibrate(); // immediate hands-free cue so the user knows when to speak
   await notifyListening();
   // Give Android a beat to release the mic from Vosk before Google grabs it,
-  // otherwise the recognizer can come back "busy" on some devices.
-  await new Promise((r) => setTimeout(r, 300));
+  // otherwise the recognizer can come back "busy" or capture garbled audio.
+  await new Promise((r) => setTimeout(r, 500));
 
   let heard: string | null = null;
   try {
