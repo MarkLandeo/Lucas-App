@@ -38,10 +38,14 @@ export const useBalanceStore = create<BalanceState>()(
             b.business -= amount;
             b.household += amount;
           } else if (typeId === 'gasto_casa') {
-            // Spending the home money already withdrawn — only the home wallet
-            // shrinks (the business was charged when the money was withdrawn).
-            // Clamp at 0 so the wallet can never read negative.
-            b.household = Math.max(0, b.household - amount);
+            // Home/personal expense — never blocks: it comes out of the "Para mi
+            // casa" fund first, and whatever the fund can't cover comes out of
+            // the business cash (it's the same pocket). So the user can register
+            // a home expense without having to "retirar para la casa" first, and
+            // the fund never reads negative.
+            const fromHome = Math.min(b.household, amount);
+            b.household -= fromHome;
+            b.business -= amount - fromHome;
           } else if (typeId === 'mercaderia') {
             b.business -= amount;
           }
