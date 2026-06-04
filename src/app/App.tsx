@@ -1,9 +1,11 @@
+import { useEffect } from 'react';
 import { View } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { FC } from '@shared/config';
+import { ensureSession } from '@shared/api';
 import { useUserStore } from '@entities/user';
 import { RootNavigator } from './navigation/RootNavigator';
 import { RegisterFlow } from '@features/register-transaction';
@@ -21,6 +23,13 @@ export default function App() {
 
   // Start/stop the always-on "FinCoach" listener per the user's opt-in setting.
   useWakeWord(hydrated && onboardingDone);
+
+  // Warm up the device-based backend session once onboarding is done so writes
+  // sync from the first action. Non-blocking and failure-tolerant: if it can't
+  // reach the backend the app keeps working fully offline.
+  useEffect(() => {
+    if (hydrated && onboardingDone) void ensureSession();
+  }, [hydrated, onboardingDone]);
 
   if (!hydrated) {
     return <View style={{ flex: 1, backgroundColor: FC.bg }} />;

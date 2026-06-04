@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { syncTransactionCreate } from '@shared/api';
 import type { EntryTypeId } from './types';
 import type { EntryCategoryId } from './categories';
 
@@ -29,13 +30,12 @@ export const useHistoryStore = create<HistoryState>()(
   persist(
     (set) => ({
       transactions: [],
-      addTransaction: (t) =>
-        set((s) => ({
-          transactions: [
-            { id: nextId(), timestamp: t.timestamp ?? Date.now(), ...t },
-            ...s.transactions,
-          ],
-        })),
+      addTransaction: (t) => {
+        const tx = { id: nextId(), timestamp: t.timestamp ?? Date.now(), ...t };
+        set((s) => ({ transactions: [tx, ...s.transactions] }));
+        // Best-effort mirror to the backend; never blocks or breaks the local add.
+        syncTransactionCreate(tx);
+      },
       clear: () => set({ transactions: [] }),
     }),
     {

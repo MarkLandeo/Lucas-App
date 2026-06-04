@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { syncProfile } from '@shared/api';
 import type { User, OnboardingData } from './types';
 
 const DEFAULT_USER: User = {
@@ -27,7 +28,10 @@ export const useUserStore = create<UserState>()(
       user: DEFAULT_USER,
       onboarding: { name: '', business: '', category: '', capital: '150', city: '' },
       onboardingDone: false,
-      setUser: (u) => set((s) => ({ user: { ...s.user, ...u } })),
+      setUser: (u) => {
+        set((s) => ({ user: { ...s.user, ...u } }));
+        syncProfile(get().user);
+      },
       setOnboarding: (d) => set((s) => ({ onboarding: { ...s.onboarding, ...d } })),
       commitOnboarding: () => {
         const { onboarding } = get();
@@ -41,6 +45,9 @@ export const useUserStore = create<UserState>()(
           },
           onboardingDone: true,
         });
+        // First time real profile exists → ensures the device session/registration
+        // uses this data, then pushes any later edits.
+        syncProfile(get().user);
       },
       resetSession: () => set({ onboardingDone: false }),
     }),
