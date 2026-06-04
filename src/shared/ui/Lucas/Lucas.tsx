@@ -3,7 +3,7 @@ import { FC } from '../../config/tokens';
 
 type Props = { size?: number; color?: string };
 
-export function FinCoach({ size = 64, color = FC.green }: Props) {
+export function Lucas({ size = 64, color = FC.green }: Props) {
   return (
     <Svg width={size} height={size} viewBox="0 0 64 64" fill="none">
       <Rect x="2" y="2" width="60" height="60" rx="18" fill={color} />

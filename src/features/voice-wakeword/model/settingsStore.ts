@@ -16,7 +16,7 @@ export const useWakeWordStore = create<WakeWordState>()(
       setEnabled: (enabled) => set({ enabled }),
     }),
     {
-      name: 'fincoach-wakeword',
+      name: 'lucas-wakeword',
       storage: createJSONStorage(() => AsyncStorage),
     },
   ),

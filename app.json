@@ -1,26 +1,26 @@
 {
   "expo": {
-    "name": "FinCoach",
-    "slug": "fincoach",
+    "name": "Lucas",
+    "slug": "lucas",
     "version": "1.0.0",
-    "scheme": "fincoach",
+    "scheme": "lucas",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.fincoach.app",
+      "bundleIdentifier": "com.lucas.app",
       "infoPlist": {
-        "NSSpeechRecognitionUsageDescription": "FinCoach necesita reconocimiento de voz para entender lo que dices.",
-        "NSMicrophoneUsageDescription": "FinCoach necesita el micrófono para registrar tus ventas y gastos por voz.",
-        "NSCameraUsageDescription": "FinCoach necesita la cámara para tomar foto a tus boletas.",
-        "NSPhotoLibraryUsageDescription": "FinCoach necesita acceso a tu galería para elegir foto de boletas.",
+        "NSSpeechRecognitionUsageDescription": "Lucas necesita reconocimiento de voz para entender lo que dices.",
+        "NSMicrophoneUsageDescription": "Lucas necesita el micrófono para registrar tus ventas y gastos por voz.",
+        "NSCameraUsageDescription": "Lucas necesita la cámara para tomar foto a tus boletas.",
+        "NSPhotoLibraryUsageDescription": "Lucas necesita acceso a tu galería para elegir foto de boletas.",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
-      "package": "com.fincoach.app",
+      "package": "com.lucas.app",
       "softwareKeyboardLayoutMode": "pan",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
@@ -39,22 +39,22 @@
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "FinCoach necesita el micrófono para registrar tus ventas y gastos por voz.",
-          "speechRecognitionPermission": "FinCoach necesita reconocimiento de voz para entender lo que dices."
+          "microphonePermission": "Lucas necesita el micrófono para registrar tus ventas y gastos por voz.",
+          "speechRecognitionPermission": "Lucas necesita reconocimiento de voz para entender lo que dices."
         }
       ],
       [
         "expo-image-picker",
         {
-          "cameraPermission": "FinCoach necesita la cámara para tomar foto a tus boletas.",
-          "photosPermission": "FinCoach necesita acceso a tu galería para elegir foto de boletas."
+          "cameraPermission": "Lucas necesita la cámara para tomar foto a tus boletas.",
+          "photosPermission": "Lucas necesita acceso a tu galería para elegir foto de boletas."
         }
       ],
       [
         "react-native-vosk",
         {
           "models": ["./models/model-es"],
-          "iOSMicrophonePermission": "FinCoach necesita el micrófono para escucharte registrar ventas y gastos por voz."
+          "iOSMicrophonePermission": "Lucas necesita el micrófono para escucharte registrar ventas y gastos por voz."
         }
       ],
       "./plugins/with-gradle-ci",

@@ -1,4 +1,4 @@
 export { Button } from './Button';
 export { TextInput } from './TextInput';
-export { FinCoach } from './FinCoach';
+export { Lucas } from './Lucas';
 export * from './Icon';

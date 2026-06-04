@@ -4,7 +4,7 @@ import { useUserStore } from '@entities/user';
 import { apiFetch, setAuthToken } from './client';
 
 function log(...args: unknown[]): void {
-  if (SYNC_DEBUG) console.log('[FinCoach][session]', ...args);
+  if (SYNC_DEBUG) console.log('[Lucas][session]', ...args);
 }
 
 // Device-based identity. The app has no login UI, so on the first run we mint a
@@ -12,8 +12,8 @@ function log(...args: unknown[]): void {
 // the JWT. Everything the user writes is then attributed to that auto-created
 // account. Credentials and token are persisted so they survive app restarts.
 
-const CRED_KEY = 'fincoach-device-cred';
-const TOKEN_KEY = 'fincoach-auth-token';
+const CRED_KEY = 'lucas-device-cred';
+const TOKEN_KEY = 'lucas-auth-token';
 
 type Cred = { email: string; password: string };
 
@@ -31,7 +31,7 @@ async function loadCred(): Promise<Cred | null> {
 
 async function makeCred(): Promise<Cred> {
   const cred: Cred = {
-    email: `device-${randomId()}@fincoach.app`,
+    email: `device-${randomId()}@lucas.app`,
     password: `${randomId()}${randomId()}`,
   };
   await AsyncStorage.setItem(CRED_KEY, JSON.stringify(cred));

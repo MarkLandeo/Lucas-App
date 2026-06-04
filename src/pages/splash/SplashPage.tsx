@@ -1,7 +1,7 @@
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FC } from '@shared/config';
-import { Button, FinCoach } from '@shared/ui';
+import { Button, Lucas } from '@shared/ui';
 import { LinearGradient } from '@widgets/BalanceCards';
 
 type Props = { onStart: () => void };
@@ -16,9 +16,9 @@ export function SplashPage({ onStart }: Props) {
     >
       <SafeAreaView style={{ flex: 1 }}>
         <View style={styles.center}>
-          <FinCoach size={84} />
+          <Lucas size={84} />
           <View style={{ alignItems: 'center' }}>
-            <Text style={styles.brand}>FinCoach</Text>
+            <Text style={styles.brand}>Lucas</Text>
             <Text style={styles.tagline}>TU NEGOCIO, CLARO COMO EL AGUA</Text>
           </View>
           <Text style={styles.headline}>Sabe exactamente cuánto ganas cada día.</Text>

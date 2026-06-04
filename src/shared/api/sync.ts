@@ -10,7 +10,7 @@ import { ensureSession, clearSession } from './session';
 // ── Fiado id map ──────────────────────────────────────────────────────────────
 // Local stores generate their own string ids; the backend returns UUIDs. To later
 // mark-paid / delete a fiado on the server we remember local id → server id.
-const FIADO_MAP_KEY = 'fincoach-fiado-idmap';
+const FIADO_MAP_KEY = 'lucas-fiado-idmap';
 let fiadoMap: Record<string, string> | null = null;
 
 async function getFiadoMap(): Promise<Record<string, string>> {

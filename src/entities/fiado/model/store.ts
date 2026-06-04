@@ -69,7 +69,7 @@ export const useFiadoStore = create<FiadoState>()(
       clear: () => set({ fiados: [] }),
     }),
     {
-      name: 'fincoach-fiados',
+      name: 'lucas-fiados',
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (s) => ({ fiados: s.fiados }),
     },

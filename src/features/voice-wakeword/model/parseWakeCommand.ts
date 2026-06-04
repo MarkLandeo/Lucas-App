@@ -11,12 +11,11 @@ function stripAccents(s: string): string {
   return s.normalize('NFD').replace(/[̀-ͯ]/g, '');
 }
 
-// "FinCoach" through a Spanish acoustic model lands all over the place: "fin
-// coach", "fin cosh", "fin cuch", "fin gauche", "fin que", "fim coch"… It's an
-// English-ish word, so the small offline model rarely spells it the same way
-// twice. Match "fin"/"fim" + a following c/k/q/g word to catch the common
-// mishearings without firing on ordinary Spanish ("fin de semana" → no match).
-const WAKE_RE = /\bfi[nm][\s-]?[ckqg]\w*/;
+// "Lucas" is a native Spanish name, so the small offline model spells it
+// consistently. Match "lu" + c/k/g + "a" (+ optional s) to absorb the rare
+// mishearing ("luca", "lukas", "lugas") without firing on ordinary Spanish
+// ("lugar", "luces", "lucha" → no match).
+const WAKE_RE = /\blu[ckg]a[sz]?\b/;
 
 // Mirrors parseVoiceText so wake-word commands classify the same way as the
 // in-app modal: spend verbs vs. set-aside verbs, plus home/personal cues that
@@ -31,14 +30,14 @@ const MERCADERIA_RE = /\b(mercaderi\w*|stock|inventario|proveedor)\b/;
 const VENTA_RE = /\b(vend\w*|cobr\w*|ingres\w*|recib\w*|venta)\b/;
 
 const FILLER_RE =
-  /\b(fin|coach|fincoach|registr\w*|anot\w*|apunt\w*|tal|cosa|soles?|sol|por|de|del|para|en|al|mi|un|una|unos|unas|el|la|los|las|y|vend\w*|gast\w*|compr\w*|retir\w*|saqu\w*|sac\w*|pagu\w*|pag\w*|cobr\w*|ingres\w*|recib\w*|casa|hogar|mercaderi\w*|stock|inventario|proveedor)\b/g;
+  /\b(lucas|luca|lukas|registr\w*|anot\w*|apunt\w*|tal|cosa|soles?|sol|por|de|del|para|en|al|mi|un|una|unos|unas|el|la|los|las|y|vend\w*|gast\w*|compr\w*|retir\w*|saqu\w*|sac\w*|pagu\w*|pag\w*|cobr\w*|ingres\w*|recib\w*|casa|hogar|mercaderi\w*|stock|inventario|proveedor)\b/g;
 
 // Spoken number words, removed from the note so a misheard "dieciséis cinco"
 // doesn't end up as the description of the movement.
 const NUMBER_WORDS_RE =
   /\b(cero|uno?|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci\w+|veinti\w+|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|mil)\b/g;
 
-/** True when the phrase contains the "FinCoach" wake word (however the model
+/** True when the phrase contains the "Lucas" wake word (however the model
  * spelled it). Lets the service tell "user tried to command us" from ambient
  * speech, so it can give feedback when a command is heard but not understood. */
 export function hasWakeWord(text: string): boolean {

@@ -12,30 +12,30 @@ function buildShortcutsXml(pkg) {
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
 
   <shortcut
-    android:shortcutId="fincoach_register_gasto"
+    android:shortcutId="lucas_register_gasto"
     android:enabled="true"
     android:icon="@mipmap/ic_launcher"
-    android:shortcutShortLabel="@string/fincoach_shortcut_gasto_short"
-    android:shortcutLongLabel="@string/fincoach_shortcut_gasto_long">
+    android:shortcutShortLabel="@string/lucas_shortcut_gasto_short"
+    android:shortcutLongLabel="@string/lucas_shortcut_gasto_long">
     <intent
       android:action="android.intent.action.VIEW"
       android:targetPackage="${pkg}"
       android:targetClass="${pkg}.MainActivity"
-      android:data="fincoach://register/gasto" />
+      android:data="lucas://register/gasto" />
     <categories android:name="android.shortcut.conversation" />
   </shortcut>
 
   <shortcut
-    android:shortcutId="fincoach_register_venta"
+    android:shortcutId="lucas_register_venta"
     android:enabled="true"
     android:icon="@mipmap/ic_launcher"
-    android:shortcutShortLabel="@string/fincoach_shortcut_venta_short"
-    android:shortcutLongLabel="@string/fincoach_shortcut_venta_long">
+    android:shortcutShortLabel="@string/lucas_shortcut_venta_short"
+    android:shortcutLongLabel="@string/lucas_shortcut_venta_long">
     <intent
       android:action="android.intent.action.VIEW"
       android:targetPackage="${pkg}"
       android:targetClass="${pkg}.MainActivity"
-      android:data="fincoach://register/venta" />
+      android:data="lucas://register/venta" />
     <categories android:name="android.shortcut.conversation" />
   </shortcut>
 
@@ -44,7 +44,7 @@ function buildShortcutsXml(pkg) {
       android:action="android.intent.action.VIEW"
       android:targetPackage="${pkg}"
       android:targetClass="${pkg}.MainActivity"
-      android:data="fincoach://register/gasto">
+      android:data="lucas://register/gasto">
       <parameter
         android:name="feature"
         android:key="feature"
@@ -62,7 +62,7 @@ function buildShortcutsXml(pkg) {
       android:action="android.intent.action.VIEW"
       android:targetPackage="${pkg}"
       android:targetClass="${pkg}.MainActivity"
-      android:data="fincoach://register/venta">
+      android:data="lucas://register/venta">
       <parameter
         android:name="feature"
         android:key="feature"
@@ -81,10 +81,10 @@ function buildShortcutsXml(pkg) {
 }
 
 const STRINGS = {
-  fincoach_shortcut_gasto_short: 'Gasto',
-  fincoach_shortcut_gasto_long: 'Registrar gasto',
-  fincoach_shortcut_venta_short: 'Venta',
-  fincoach_shortcut_venta_long: 'Registrar venta',
+  lucas_shortcut_gasto_short: 'Gasto',
+  lucas_shortcut_gasto_long: 'Registrar gasto',
+  lucas_shortcut_venta_short: 'Venta',
+  lucas_shortcut_venta_long: 'Registrar venta',
 };
 
 function withShortcutsXml(config) {

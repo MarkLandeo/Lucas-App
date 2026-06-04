@@ -52,7 +52,7 @@ export const useUserStore = create<UserState>()(
       resetSession: () => set({ onboardingDone: false }),
     }),
     {
-      name: 'fincoach-user',
+      name: 'lucas-user',
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (s) => ({ user: s.user, onboardingDone: s.onboardingDone }),
     },

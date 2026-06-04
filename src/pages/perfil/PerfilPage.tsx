@@ -47,7 +47,7 @@ export function PerfilPage() {
       setWakeEnabled(false);
       Alert.alert(
         'Permiso de micrófono',
-        'Para que FinCoach te escuche necesitas permitir el micrófono. Actívalo en los ajustes del teléfono e inténtalo de nuevo.',
+        'Para que Lucas te escuche necesitas permitir el micrófono. Actívalo en los ajustes del teléfono e inténtalo de nuevo.',
       );
     }
   }
@@ -100,7 +100,7 @@ export function PerfilPage() {
         <View style={styles.voiceCard}>
           <Text style={styles.voiceIcon}>🎙️</Text>
           <View style={{ flex: 1 }}>
-            <Text style={styles.voiceTitle}>Escuchar "FinCoach"</Text>
+            <Text style={styles.voiceTitle}>Escuchar "Lucas"</Text>
             <Text style={styles.voiceSub}>
               Registra ventas por voz aunque la app esté minimizada
             </Text>
@@ -124,7 +124,7 @@ export function PerfilPage() {
           <Text style={styles.logoutText}>Cerrar sesión</Text>
         </Pressable>
 
-        <Text style={styles.versionText}>FinCoach · v1.0 · {user.city}, Perú</Text>
+        <Text style={styles.versionText}>Lucas · v1.0 · {user.city}, Perú</Text>
       </ScrollView>
     </SafeAreaView>
   );

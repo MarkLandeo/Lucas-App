@@ -1,8 +1,8 @@
-# FinCoach — App React Native
+# Lucas — App React Native
 
 App móvil para comerciantes de mercado, construida con **Expo + React Native + TypeScript** siguiendo la arquitectura **Feature-Sliced Design (FSD)**.
 
-Convierte el prototipo HTML/JSX original en `C:\Users\Lenovo\Documents\Fincoach` a una app nativa Android compilable a APK.
+Convierte el prototipo HTML/JSX original en una app nativa Android compilable a APK.
 
 ---
 
@@ -66,7 +66,7 @@ src/
 │
 └── shared/                 # Reutilizables sin dependencia de dominio
     ├── config/tokens.ts    # Paleta FC y tipografías
-    └── ui/                 # Button, TextInput, FinCoachMark, Icons SVG
+    └── ui/                 # Button, TextInput, LucasMark, Icons SVG
 ```
 
 ---

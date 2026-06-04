@@ -213,7 +213,7 @@ export function FiadosScreen() {
             <Text style={styles.emptyEmoji}>📒</Text>
             <Text style={styles.emptyTitle}>Aún no tienes fiados</Text>
             <Text style={styles.emptySub}>
-              Anótalos por voz: "FinCoach, fié 10 de azúcar a doña Rosario", o con el botón de arriba.
+              Anótalos por voz: "Lucas, fié 10 de azúcar a doña Rosario", o con el botón de arriba.
             </Text>
           </View>
         )}

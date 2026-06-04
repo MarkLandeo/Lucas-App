@@ -1,4 +1,4 @@
-# FinCoach — Guía de Desarrollo y Despliegue
+# Lucas — Guía de Desarrollo y Despliegue
 
 ## Stack
 
@@ -14,7 +14,7 @@
 ## Cuenta Expo
 
 - **Usuario:** tokito1405
-- **Proyecto:** https://expo.dev/accounts/tokito1405/projects/fincoach
+- **Proyecto:** https://expo.dev/accounts/tokito1405/projects/lucas
 - **Project ID:** 503cc302-902c-45af-bb41-413edfd575d6
 
 ---
@@ -31,7 +31,7 @@ Escanear el QR con Expo Go. **Limitación:** la voz no funciona en Expo Go.
 ```bash
 npx expo start --clear
 ```
-Escanear el QR con la app FinCoach instalada (APK de desarrollo).
+Escanear el QR con la app Lucas instalada (APK de desarrollo).
 
 ### Ver la app con voz funcionando (redes distintas / datos móviles)
 ```bash
@@ -54,7 +54,7 @@ eas build --profile development --platform android
 ```
 - Genera un APK instalable directamente en Android
 - Permite conectarse al servidor local o usar EAS Update
-- Build más reciente: https://expo.dev/accounts/tokito1405/projects/fincoach/builds/b37b05cd-c3ec-4c69-a233-1a3130a98a27
+- Build más reciente: https://expo.dev/accounts/tokito1405/projects/lucas/builds/b37b05cd-c3ec-4c69-a233-1a3130a98a27
 
 ### APK de preview (para compartir con testers sin dev tools)
 ```bash

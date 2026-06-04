@@ -1,6 +1,6 @@
 // One-shot command capture with the ONLINE/Google recognizer
 // (expo-speech-recognition), used by the wake-word service AFTER Vosk has
-// detected "FinCoach". This uses the EXACT same engine and config as the in-app
+// detected "Lucas". This uses the EXACT same engine and config as the in-app
 // mic (`VoiceModal.startListening`) — `{ lang: 'es-PE', interimResults: true,
 // continuous: false }`, no biasing — so background precision matches the in-app
 // mic the user already trusts. Google transcribes brand-new customer names on

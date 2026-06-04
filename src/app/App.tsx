@@ -21,7 +21,7 @@ export default function App() {
   // so the voice modal never opens on top of the splash/onboarding.
   useDeepLinkBoot(hydrated && onboardingDone);
 
-  // Start/stop the always-on "FinCoach" listener per the user's opt-in setting.
+  // Start/stop the always-on "Lucas" listener per the user's opt-in setting.
   useWakeWord(hydrated && onboardingDone);
 
   // Warm up the device-based backend session once onboarding is done so writes

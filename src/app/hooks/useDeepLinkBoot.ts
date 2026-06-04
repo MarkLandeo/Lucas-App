@@ -11,7 +11,7 @@ function findEntryType(id: EntryTypeId) {
 
 function parseRegisterUrl(url: string | null): RegisterAction | null {
   if (!url) return null;
-  const match = url.match(/^fincoach:\/\/register\/([a-z]+)/i);
+  const match = url.match(/^lucas:\/\/register\/([a-z]+)/i);
   if (!match) return null;
   const action = match[1].toLowerCase();
   if (action === 'voice') return 'voice';

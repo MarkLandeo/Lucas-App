@@ -23,9 +23,9 @@ function notifeeApi(): NotifeeApi {
   return notifeeMod;
 }
 
-const FG_NOTIF_ID = 'fincoach-listening';
-const FG_CHANNEL_ID = 'fincoach-listening';
-const TOAST_CHANNEL_ID = 'fincoach-events';
+const FG_NOTIF_ID = 'lucas-listening';
+const FG_CHANNEL_ID = 'lucas-listening';
+const TOAST_CHANNEL_ID = 'lucas-events';
 const MODEL_NAME = 'model-es';
 
 // TEMPORARY diagnostic: surface exactly what Vosk hears and what Google returns,
@@ -81,7 +81,7 @@ export async function ensureMicPermission(): Promise<boolean> {
       {
         title: 'Permitir micrófono',
         message:
-          'FinCoach necesita el micrófono para escucharte y registrar tus ventas y gastos por voz.',
+          'Lucas necesita el micrófono para escucharte y registrar tus ventas y gastos por voz.',
         buttonPositive: 'Permitir',
         buttonNegative: 'Ahora no',
       },
@@ -198,7 +198,7 @@ async function restartSoon(): Promise<void> {
       /* will retry on next event */
     }
     // Shorter gap than before (was 400ms): less dead time between listens means
-    // fewer missed "FinCoach" wake words.
+    // fewer missed "Lucas" wake words.
   }, 150);
 }
 
@@ -213,9 +213,9 @@ let lastCaptureAt = 0;
  * A Vosk transcript from the always-on listener. Vosk only does WAKE-WORD
  * detection reliably; the command itself — above all a NEW customer's name — is
  * far better captured by the online Google recognizer. So:
- *   • one-breath "FinCoach, vendí 20" (a full, parseable command) → record from
+ *   • one-breath "Lucas, vendí 20" (a full, parseable command) → record from
  *     Vosk right away: fast and works offline, and
- *   • bare "FinCoach" (the user paused) → hand the mic to Google to capture the
+ *   • bare "Lucas" (the user paused) → hand the mic to Google to capture the
  *     command with the SAME precision as the in-app mic (new names included).
  */
 async function handleTranscript(text: string): Promise<void> {
@@ -223,7 +223,7 @@ async function handleTranscript(text: string): Promise<void> {
   const phrase = (text || '').trim();
   if (!phrase) return;
   // DIAGNOSTIC: show everything Vosk transcribes (even non-wake speech), so we
-  // can tell "Vosk doesn't hear me" from "Vosk hears me but misses FinCoach".
+  // can tell "Vosk doesn't hear me" from "Vosk hears me but misses Lucas".
   void notifyDebug(`Vosk oyó: ${phrase}`);
   if (!hasWakeWord(phrase)) return; // ambient speech, ignore
 
@@ -278,8 +278,8 @@ async function startCommandCapture(): Promise<void> {
 
   if (heard) {
     // Prepend the wake word so the shared parsers (which require it) accept the
-    // Google-captured command, which the user spoke without repeating "FinCoach".
-    await recordFromText(`fincoach ${heard}`);
+    // Google-captured command, which the user spoke without repeating "Lucas".
+    await recordFromText(`lucas ${heard}`);
   } else if (Date.now() - lastHeardAt > 4000) {
     lastHeardAt = Date.now();
     await notifyRetry();
@@ -294,10 +294,10 @@ async function startCommandCapture(): Promise<void> {
   }
 }
 
-/** Parses a full phrase (Vosk one-breath, or 'fincoach ' + Google text) into a
+/** Parses a full phrase (Vosk one-breath, or 'lucas ' + Google text) into a
  *  movement and records it, with de-dup so the same utterance can't land twice. */
 async function recordFromText(phrase: string): Promise<void> {
-  // Credit sales are checked first ("FinCoach, fié 10 de azúcar a doña Rosario")
+  // Credit sales are checked first ("Lucas, fié 10 de azúcar a doña Rosario")
   // so the "fiar" verb isn't misread as a normal expense.
   const fiado = parseFiadoCommand(phrase);
   if (fiado) {
@@ -337,12 +337,12 @@ async function notifyHeard(phrase: string): Promise<void> {
     const { default: notifee, AndroidImportance } = notifeeApi();
     const channelId = await notifee.createChannel({
       id: TOAST_CHANNEL_ID,
-      name: 'FinCoach registros',
+      name: 'Lucas registros',
       importance: AndroidImportance.HIGH,
     });
     await notifee.displayNotification({
       title: '🎙️ Te escuché, pero no entendí el monto',
-      body: `"${phrase}" — di, por ejemplo, "FinCoach, vendí 20 soles".`,
+      body: `"${phrase}" — di, por ejemplo, "Lucas, vendí 20 soles".`,
       android: {
         channelId,
         smallIcon: 'ic_launcher',
@@ -355,14 +355,14 @@ async function notifyHeard(phrase: string): Promise<void> {
   }
 }
 
-// Shown the moment Vosk hears "FinCoach" and hands the mic to Google, so the
+// Shown the moment Vosk hears "Lucas" and hands the mic to Google, so the
 // user knows it's their turn to speak the movement.
 async function notifyListening(): Promise<void> {
   try {
     const { default: notifee, AndroidImportance } = notifeeApi();
     const channelId = await notifee.createChannel({
       id: TOAST_CHANNEL_ID,
-      name: 'FinCoach registros',
+      name: 'Lucas registros',
       importance: AndroidImportance.HIGH,
       vibration: true,
     });
@@ -392,7 +392,7 @@ async function notifyDebug(line: string, force = false): Promise<void> {
     const { default: notifee, AndroidImportance } = notifeeApi();
     const channelId = await notifee.createChannel({
       id: TOAST_CHANNEL_ID,
-      name: 'FinCoach registros',
+      name: 'Lucas registros',
       importance: AndroidImportance.HIGH,
     });
     await notifee.displayNotification({
@@ -417,12 +417,12 @@ async function notifyRetry(): Promise<void> {
     const { default: notifee, AndroidImportance } = notifeeApi();
     const channelId = await notifee.createChannel({
       id: TOAST_CHANNEL_ID,
-      name: 'FinCoach registros',
+      name: 'Lucas registros',
       importance: AndroidImportance.HIGH,
     });
     await notifee.displayNotification({
       title: '🤔 No te entendí',
-      body: 'Repítelo de corrido, por ejemplo: "FinCoach, fié 20 soles a Luis".',
+      body: 'Repítelo de corrido, por ejemplo: "Lucas, fié 20 soles a Luis".',
       android: {
         channelId,
         smallIcon: 'ic_launcher',
@@ -440,12 +440,12 @@ async function notifyError(detail?: string): Promise<void> {
     const { default: notifee, AndroidImportance } = notifeeApi();
     const channelId = await notifee.createChannel({
       id: TOAST_CHANNEL_ID,
-      name: 'FinCoach registros',
+      name: 'Lucas registros',
       importance: AndroidImportance.HIGH,
     });
     await notifee.displayNotification({
       title: '⚠️ No pude activar la escucha por voz',
-      body: detail ?? 'Apaga y vuelve a encender "Escuchar FinCoach" en Perfil.',
+      body: detail ?? 'Apaga y vuelve a encender "Escuchar Lucas" en Perfil.',
       android: {
         channelId,
         smallIcon: 'ic_launcher',
@@ -461,7 +461,7 @@ async function notifyFiado(fiado: FiadoCommand): Promise<void> {
   const { default: notifee, AndroidImportance } = notifeeApi();
   const channelId = await notifee.createChannel({
     id: TOAST_CHANNEL_ID,
-    name: 'FinCoach registros',
+    name: 'Lucas registros',
     importance: AndroidImportance.HIGH,
     vibration: true,
   });
@@ -484,7 +484,7 @@ async function notifySuccess(cmd: WakeCommand): Promise<void> {
   const label = type?.label ?? 'Movimiento';
   const channelId = await notifee.createChannel({
     id: TOAST_CHANNEL_ID,
-    name: 'FinCoach registros',
+    name: 'Lucas registros',
     importance: AndroidImportance.HIGH,
     vibration: true,
   });
@@ -511,13 +511,13 @@ export async function startWakeWordService(): Promise<void> {
   await notifee.requestPermission(); // POST_NOTIFICATIONS (Android 13+)
   const channelId = await notifee.createChannel({
     id: FG_CHANNEL_ID,
-    name: 'FinCoach escuchando',
+    name: 'Lucas escuchando',
     importance: AndroidImportance.LOW,
   });
   await notifee.displayNotification({
     id: FG_NOTIF_ID,
-    title: 'FinCoach está escuchando',
-    body: 'Di "FinCoach", espera el aviso y habla: "fié 20 a Luis"',
+    title: 'Lucas está escuchando',
+    body: 'Di "Lucas", espera el aviso y habla: "fié 20 a Luis"',
     android: {
       channelId,
       asForegroundService: true,

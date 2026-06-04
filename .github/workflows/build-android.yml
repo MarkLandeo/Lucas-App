@@ -42,11 +42,11 @@ jobs:
         run: npm run model:fetch
 
       - name: Build APK locally
-        run: eas build --local --non-interactive --platform android --profile preview --output ${{ github.workspace }}/fincoach-preview.apk
+        run: eas build --local --non-interactive --platform android --profile preview --output ${{ github.workspace }}/lucas-preview.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: fincoach-preview-apk
-          path: fincoach-preview.apk
+          name: lucas-preview-apk
+          path: lucas-preview.apk
           retention-days: 14

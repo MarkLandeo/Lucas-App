@@ -3,11 +3,11 @@
 // accuracy on the few phrases we care about. '[unk]' lets anything off-grammar
 // map to "unknown" instead of being forced onto a real word (avoids false hits).
 //
-// The wake word "FinCoach" is English-ish; the Spanish acoustic model hears it as
-// roughly "fin couch", so we bias both spellings.
+// The wake word "Lucas" is a native Spanish name, so the acoustic model spells it
+// consistently; we still bias a couple of near-misses just in case.
 export const VOSK_GRAMMAR: string[] = [
   // wake word (+ how the Spanish model tends to mishear it)
-  'fincoach', 'fin coach', 'fin couch', 'fin cosh',
+  'lucas', 'luca', 'lukas',
   // command verbs that don't pick a type (default to venta)
   'registra', 'registrar', 'anota', 'anotar', 'apunta', 'apuntar',
   // action verbs / nouns (mirror parseVoiceText keyword families)

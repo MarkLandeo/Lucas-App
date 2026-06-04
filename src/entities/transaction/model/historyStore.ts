@@ -39,7 +39,7 @@ export const useHistoryStore = create<HistoryState>()(
       clear: () => set({ transactions: [] }),
     }),
     {
-      name: 'fincoach-history',
+      name: 'lucas-history',
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (s) => ({ transactions: s.transactions }),
     },

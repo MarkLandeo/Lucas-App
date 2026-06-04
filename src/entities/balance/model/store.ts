@@ -60,7 +60,7 @@ export const useBalanceStore = create<BalanceState>()(
       reset: () => set({ balances: EMPTY_BALANCES }),
     }),
     {
-      name: 'fincoach-balance',
+      name: 'lucas-balance',
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (s) => ({ balances: s.balances }),
     },

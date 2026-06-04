@@ -17,7 +17,7 @@ export function AlertGastoHormiga({ user, onDismiss, onSeeBoxes }: Props) {
           <Text style={styles.iconText}>⚠️</Text>
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.eyebrow}>FINCOACH</Text>
+          <Text style={styles.eyebrow}>LUCAS</Text>
           <Text style={styles.title}>Cuidado con tus retiros</Text>
         </View>
       </View>

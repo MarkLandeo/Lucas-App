@@ -47,7 +47,7 @@ export async function apiFetch<T = unknown>(
 
     if (SYNC_DEBUG) {
       const tag = res.ok ? '✅' : '⚠️';
-      console.log(`[FinCoach] ${tag} ${method} ${path} → ${res.status}`, res.ok ? '' : json?.error ?? '');
+      console.log(`[Lucas] ${tag} ${method} ${path} → ${res.status}`, res.ok ? '' : json?.error ?? '');
     }
 
     if (!res.ok) {
@@ -57,7 +57,7 @@ export async function apiFetch<T = unknown>(
   } catch (e) {
     // Network error / timeout / abort — treated as a soft failure (status 0).
     if (SYNC_DEBUG) {
-      console.log(`[FinCoach] ❌ ${method} ${path} → network error:`, (e as Error)?.message);
+      console.log(`[Lucas] ❌ ${method} ${path} → network error:`, (e as Error)?.message);
     }
     return { ok: false, status: 0, error: (e as Error)?.message ?? 'network error' };
   } finally {
