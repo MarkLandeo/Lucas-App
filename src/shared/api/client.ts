@@ -9,7 +9,10 @@ export function setAuthToken(token: string | null): void {
   authToken = token;
 }
 
-const TIMEOUT_MS = 12000;
+// Default per-request budget. Auth/warm-up calls override this with a much longer
+// value because the backend runs on a free tier that "sleeps" and can take 30–50s
+// to cold-start — a short timeout there is what silently broke first-run sync.
+const TIMEOUT_MS = 15000;
 
 export type ApiResult<T> =
   | { ok: true; data: T }
@@ -20,16 +23,18 @@ type FetchOptions = {
   body?: unknown;
   /** Attach the bearer token. Disable for /auth/register and /auth/login. */
   auth?: boolean;
+  /** Override the abort timeout (ms). Use a long value for auth/cold-start calls. */
+  timeoutMs?: number;
 };
 
 export async function apiFetch<T = unknown>(
   path: string,
   opts: FetchOptions = {},
 ): Promise<ApiResult<T>> {
-  const { method = 'GET', body, auth = true } = opts;
+  const { method = 'GET', body, auth = true, timeoutMs = TIMEOUT_MS } = opts;
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };

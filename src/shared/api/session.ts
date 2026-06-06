@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { SYNC_ENABLED, SYNC_DEBUG } from '@shared/config';
+import { API_URL, SYNC_ENABLED, SYNC_DEBUG } from '@shared/config';
 import { useUserStore } from '@entities/user';
 import { apiFetch, setAuthToken } from './client';
 
@@ -14,6 +14,16 @@ function log(...args: unknown[]): void {
 
 const CRED_KEY = 'lucas-device-cred';
 const TOKEN_KEY = 'lucas-auth-token';
+// Set ONLY after the backend confirms the account exists (register 201 or a 409
+// "already registered"). Without this flag a failed first registration used to
+// persist credentials and then forever try to LOG IN an account that was never
+// created — locking the device out of sync. The flag makes us retry register.
+const REG_KEY = 'lucas-device-registered';
+
+// The backend runs on a free tier that spins down when idle; a cold start can
+// take 30–50s. Give auth (and the warm-up ping) a generous budget so the very
+// first request after install doesn't abort before the server wakes up.
+const AUTH_TIMEOUT_MS = 60000;
 
 type Cred = { email: string; password: string };
 
@@ -36,6 +46,14 @@ async function makeCred(): Promise<Cred> {
   };
   await AsyncStorage.setItem(CRED_KEY, JSON.stringify(cred));
   return cred;
+}
+
+async function isRegistered(): Promise<boolean> {
+  return (await AsyncStorage.getItem(REG_KEY)) === '1';
+}
+
+async function markRegistered(): Promise<void> {
+  await AsyncStorage.setItem(REG_KEY, '1');
 }
 
 // The profile the backend needs at registration time, read live from the store
@@ -70,34 +88,50 @@ async function authenticate(): Promise<string | null> {
   }
 
   let cred = await loadCred();
+  let registered = await isRegistered();
 
-  // Brand-new device: create credentials and register with whatever profile we
-  // have so far. A failure here (offline) is fine — we retry on the next call.
+  // Brand-new device (or a device whose first registration never completed):
+  // create credentials if missing and register. We only fall through to login
+  // once the account is known to exist, so a transient failure here just retries
+  // registration next time instead of trying to log in a non-existent account.
   if (!cred) {
     cred = await makeCred();
-    log('new device, registering', cred.email);
+    registered = false;
+  }
+
+  if (!registered) {
+    log('registering', cred.email);
     const reg = await apiFetch<{ token: string }>('/auth/register', {
       method: 'POST',
       auth: false,
+      timeoutMs: AUTH_TIMEOUT_MS,
       body: { email: cred.email, password: cred.password, ...profilePayload() },
     });
     if (reg.ok) {
+      await markRegistered();
       await persistToken(reg.data.token);
       log('registered ✅ token cached');
       return currentToken;
     }
-    // If the email somehow already exists (409), fall through to login below.
-    if (reg.status !== 409) {
-      log('register failed', reg.status, reg.error);
+    if (reg.status === 409) {
+      // The account already exists (e.g. we registered before but lost the token).
+      // Remember that, then log in below.
+      await markRegistered();
+      log('already registered, logging in');
+    } else {
+      // Offline / cold-start timeout / server error: keep credentials but stay
+      // "unregistered" so the next attempt retries register, not login.
+      log('register failed (will retry)', reg.status, reg.error);
       return null;
     }
   }
 
-  // Have credentials but no token — log in.
+  // Account exists but we have no token — log in.
   log('logging in', cred.email);
   const login = await apiFetch<{ token: string }>('/auth/login', {
     method: 'POST',
     auth: false,
+    timeoutMs: AUTH_TIMEOUT_MS,
     body: { email: cred.email, password: cred.password },
   });
   if (login.ok) {
@@ -122,6 +156,18 @@ export function ensureSession(): Promise<string | null> {
     });
   }
   return inflight;
+}
+
+/**
+ * Fire-and-forget "wake up" ping. The backend sleeps when idle, so on app boot we
+ * hit /health with a long timeout to spin it up BEFORE the first real write —
+ * which keeps the app fully usable offline meanwhile (this never blocks the UI).
+ */
+export function wakeBackend(): void {
+  if (!SYNC_ENABLED) return;
+  void apiFetch('/health', { auth: false, timeoutMs: AUTH_TIMEOUT_MS }).then((r) => {
+    log(r.ok ? 'backend awake ✅' : 'wake ping failed (will still retry on demand)');
+  });
 }
 
 /** Drops the cached token (e.g. after a 401) so the next call re-authenticates. */

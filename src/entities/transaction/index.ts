@@ -7,7 +7,7 @@ export {
   type EntryCategoryId,
 } from './model/categories';
 export { HISTORY_DATA } from './model/historyData';
-export { useHistoryStore, type Transaction } from './model/historyStore';
+export { useHistoryStore, type Transaction, type TransactionPatch } from './model/historyStore';
 export { useTodayStats, type TodayStats } from './model/todayStats';
 export {
   useDaysActive,
