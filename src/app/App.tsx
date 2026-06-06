@@ -5,7 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { FC } from '@shared/config';
-import { ensureSession } from '@shared/api';
+import { ensureSession, wakeBackend, flushOutbox } from '@shared/api';
 import { useUserStore } from '@entities/user';
 import { RootNavigator } from './navigation/RootNavigator';
 import { RegisterFlow } from '@features/register-transaction';
@@ -24,11 +24,16 @@ export default function App() {
   // Start/stop the always-on "Lucas" listener per the user's opt-in setting.
   useWakeWord(hydrated && onboardingDone);
 
-  // Warm up the device-based backend session once onboarding is done so writes
-  // sync from the first action. Non-blocking and failure-tolerant: if it can't
-  // reach the backend the app keeps working fully offline.
+  // Once onboarding is done: send the "wake up" ping (the backend sleeps when
+  // idle and can take ~30s to cold-start), establish the device session, then
+  // drain any writes queued while offline. All non-blocking and failure-tolerant:
+  // the app stays fully usable offline and just keeps retrying the sync.
   useEffect(() => {
-    if (hydrated && onboardingDone) void ensureSession();
+    if (!hydrated || !onboardingDone) return;
+    wakeBackend();
+    void ensureSession().then((token) => {
+      if (token) flushOutbox();
+    });
   }, [hydrated, onboardingDone]);
 
   if (!hydrated) {

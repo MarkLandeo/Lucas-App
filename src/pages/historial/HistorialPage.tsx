@@ -1,9 +1,10 @@
 import { useState, useMemo } from 'react';
-import { View, Text, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FC } from '@shared/config';
 import { ScreenHeader } from '@widgets/ScreenHeader';
 import { FilterPills, type HistoryFilter } from '@features/filter-history';
+import { EditTransactionModal } from '@features/edit-transaction';
 import {
   ENTRY_TYPES,
   CATEGORY_BY_ID,
@@ -72,6 +73,7 @@ function groupByDay(txs: Transaction[]): DayBucket[] {
 
 export function HistorialPage() {
   const [filter, setFilter] = useState<HistoryFilter>('todo');
+  const [editing, setEditing] = useState<Transaction | null>(null);
   const transactions = useHistoryStore((s) => s.transactions);
 
   const days = useMemo(() => {
@@ -81,7 +83,7 @@ export function HistorialPage() {
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.root}>
-      <ScreenHeader title="Historial" subtitle="Todo lo que has anotado" />
+      <ScreenHeader title="Historial" subtitle="Toca un registro para editarlo o borrarlo" />
       <FilterPills active={filter} onChange={setFilter} />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content}>
         {days.length === 0 ? (
@@ -101,10 +103,12 @@ export function HistorialPage() {
                   const entry = ENTRY_TYPES.find((e) => e.id === tx.type);
                   const sign = entry?.sign ?? 1;
                   return (
-                    <View
+                    <Pressable
                       key={tx.id}
-                      style={[
+                      onPress={() => setEditing(tx)}
+                      style={({ pressed }) => [
                         styles.item,
+                        pressed && { backgroundColor: FC.borderSoft },
                         i < day.items.length - 1 && {
                           borderBottomWidth: 1,
                           borderBottomColor: FC.borderSoft,
@@ -146,7 +150,7 @@ export function HistorialPage() {
                       >
                         {sign > 0 ? '+' : '−'}S/{tx.amount.toFixed(2)}
                       </Text>
-                    </View>
+                    </Pressable>
                   );
                 })}
                 <View style={styles.totalRow}>
@@ -165,6 +169,7 @@ export function HistorialPage() {
           ))
         )}
       </ScrollView>
+      <EditTransactionModal tx={editing} onClose={() => setEditing(null)} />
     </SafeAreaView>
   );
 }

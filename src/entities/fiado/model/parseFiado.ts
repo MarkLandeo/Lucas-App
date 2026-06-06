@@ -11,8 +11,13 @@ function stripAccents(s: string): string {
 // "on credit". We enumerate the actual forms (fie/fia/fio/fian/fiaste/…) instead
 // of a loose "fi*" so everyday lookalikes — fiesta, fiel, fiebre, fierro — don't
 // get logged as credit sales. (Text is accent-stripped first, so "fié"→"fie".)
+//
+// Speech-to-text very often mangles "fié" into short lookalikes — fe, fee, fes,
+// fies. We add those as WHOLE words: the \b boundary keeps them from matching
+// inside "fiesta"/"fiel"/"fiebre"/"fierro" (a letter follows, so no boundary),
+// so we recover the credit-sale intent without the old false positives.
 const FIADO_RE =
-  /\b(fie|fia|fias|fio|fian|fiamos|fiaste|fiaron|fiando|fiar|fiad\w*|a\s+credito|al\s+credito|me\s+deb\w*|te\s+deb\w*|nos\s+deb\w*|queda\s+debiendo|debe\s+pagar)\b/;
+  /\b(fe|fee|fes|fie|fies|fia|fias|fio|fian|fiamos|fiaste|fiaron|fiando|fiar|fiad\w*|a\s+credito|al\s+credito|me\s+deb\w*|te\s+deb\w*|nos\s+deb\w*|queda\s+debiendo|debe\s+pagar)\b/;
 
 /** True when the phrase is about giving/selling something on credit. */
 export function isFiadoText(text: string): boolean {
@@ -24,9 +29,10 @@ export function isFiadoText(text: string): boolean {
 // (Vosk returns the amount as words like "veinte", which must not leak into the
 // name). Compared against the accent-stripped, lowercased form of each token.
 const JUNK_WORDS = new Set([
-  // fiar verb forms + leading pronouns
-  'fie', 'fia', 'fias', 'fio', 'fian', 'fiamos', 'fiaste', 'fiaron', 'fiando',
-  'fiar', 'fiado', 'fiada', 'fiados', 'fiadas', 'le', 'les', 'me', 'te', 'nos',
+  // fiar verb forms (incl. the short mishearings) + leading pronouns
+  'fe', 'fee', 'fes', 'fie', 'fies', 'fia', 'fias', 'fio', 'fian', 'fiamos',
+  'fiaste', 'fiaron', 'fiando', 'fiar', 'fiado', 'fiada', 'fiados', 'fiadas',
+  'le', 'les', 'me', 'te', 'nos',
   // currency + glue
   'soles', 'sol', 'por', 'de', 'del', 'la', 'el', 'los', 'las', 'y',
   // spoken numbers
@@ -77,24 +83,35 @@ const PERSON_PREP_RE = /^[^]*\s(?:a|para|pa'?)\s+([^]+)$/i;
 export function extractFiadoParts(text: string): FiadoParts {
   const t = text.trim();
 
-  // Product: "de <product> a/para …" or "de <product>" at the end.
-  let product: string | undefined;
-  const pr = t.match(/\bde\s+(.+?)(?:\s+(?:a|para|pa'?)\s+|$)/i);
-  if (pr) product = clean(pr[1]) || undefined;
-
-  // Person via an explicit preposition (the common, clean case).
+  // Person via an explicit preposition (the common, clean case): "… a Juan".
   let person: string | undefined;
   const pm = t.match(PERSON_PREP_RE);
   if (pm) person = clean(pm[1]) || undefined;
 
-  // Fallback: the recognizer dropped the "a" ("...soles Luis"). Strip the
-  // "de <product>" chunk so it isn't mistaken for the name, then let clean()
-  // remove the verb, amount, number words and currency — what's left is the name.
+  // Product introduced by "de <product>" (up to the person preposition or end).
+  let product: string | undefined;
+  const pr = t.match(/\bde\s+(.+?)(?:\s+(?:a|para|pa'?)\s+|$)/i);
+  if (pr) {
+    const chunk = clean(pr[1]);
+    const words = chunk ? chunk.split(/\s+/) : [];
+    if (person || words.length <= 1) {
+      // Person already known (or product is a single word) → whole chunk is product.
+      product = chunk || undefined;
+    } else {
+      // No explicit "a" but the chunk has several words: the recognizer almost
+      // certainly dropped the preposition ("de azúcar Juan"). Treat the LAST word
+      // as the debtor and the rest as the product → azúcar / Juan.
+      person = words[words.length - 1];
+      product = words.slice(0, -1).join(' ') || undefined;
+    }
+  }
+
+  // Last-resort fallback: no "de <product>" and no preposition ("…soles Luis").
+  // Strip the verb, amount, number words and currency; the final leftover word
+  // is the most likely name.
   if (!person) {
-    let rest = t;
-    if (product) rest = rest.replace(/\bde\s+.+?(?=\s+(?:a|para|pa'?)\s+|$)/i, ' ');
-    const cand = clean(rest);
-    if (cand) person = cand;
+    const cand = clean(t);
+    if (cand) person = cand.split(/\s+/).pop();
   }
 
   return { product, person };
