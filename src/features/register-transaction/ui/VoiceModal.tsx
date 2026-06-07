@@ -16,8 +16,10 @@ import * as ImagePicker from 'expo-image-picker';
 import TextRecognition from '@react-native-ml-kit/text-recognition';
 import { FC } from '@shared/config';
 import { MicIcon, Close } from '@shared/ui';
+import { transcribeAudio } from '@shared/api';
 import { ENTRY_TYPES, type EntryType } from '@entities/transaction';
 import { useFiadoStore, isFiadoText, extractFiadoParts } from '@entities/fiado';
+import { parseSpanishAmount, normalizePhonetics } from '@features/voice-wakeword';
 import { parseVoiceText } from '../model/parseVoiceText';
 import { parseReceiptAmount } from '../model/parseReceiptAmount';
 import { VoiceWaveform } from './VoiceWaveform';
@@ -69,8 +71,72 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [interimText, setInterimText] = useState<string>('');
+  // True while we're uploading the recording to Whisper as a fallback, so the
+  // "processing" screen can say so instead of looking stuck.
+  const [enhancing, setEnhancing] = useState(false);
   const t1 = useRef<ReturnType<typeof setTimeout> | null>(null);
   const t2 = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Whisper-fallback bookkeeping for the current mic session.
+  const audioUriRef = useRef<string | null>(null); // persisted recording (set on 'audioend')
+  const handledRef = useRef(false); // a draft/parsed result was already produced
+  const fallbackStartedRef = useRef(false); // the Whisper fallback already ran once
+
+  // Turns a transcript into an editable draft. Returns true when it produced a
+  // result (fiado or parsed transaction); false means "couldn't understand it".
+  // Detect intent + amount on the phonetically-corrected text (fixes misheard
+  // "fié" and decimals like "10 con 40"); pull the name from the ORIGINAL
+  // transcript so its casing/accents survive ("doña Rosario").
+  function applyTranscript(transcript: string): boolean {
+    const norm = normalizePhonetics(transcript);
+    const fiadoAmount = parseSpanishAmount(norm);
+    if (isFiadoText(norm) && fiadoAmount != null && fiadoAmount > 0) {
+      const { person, product } = extractFiadoParts(transcript);
+      setFiadoDraft({ person: person ?? '', amount: String(fiadoAmount), product: product ?? '' });
+      setPhase('fiado');
+      return true;
+    }
+    const parsed = parseVoiceText(transcript);
+    if (parsed) {
+      setParsedData(parsed);
+      setEditAmount(parsed.amount);
+      setPhase('parsed');
+      return true;
+    }
+    return false;
+  }
+
+  function failVoice() {
+    setVoiceError('No entendí el monto. Di, por ejemplo, "vendí 20 soles".');
+    setPhase('ready');
+  }
+
+  // The recording uri arrives on 'audioend', which can land just after the final
+  // result; wait briefly for it before deciding the fallback can't run.
+  async function waitForAudioUri(maxMs = 2000): Promise<string | null> {
+    const start = Date.now();
+    while (!audioUriRef.current && Date.now() - start < maxMs) {
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return audioUriRef.current;
+  }
+
+  // On-device recognition couldn't produce a usable command → upload the recorded
+  // audio to Whisper (online only) and try once more. Runs at most once per
+  // session; if there's no audio/connection it falls back to the normal message.
+  async function runWhisperFallback() {
+    if (handledRef.current || fallbackStartedRef.current) return;
+    fallbackStartedRef.current = true;
+    setPhase('processing');
+    setEnhancing(true);
+    const uri = await waitForAudioUri();
+    const better = uri ? await transcribeAudio(uri) : null;
+    setEnhancing(false);
+    if (better && applyTranscript(better)) {
+      handledRef.current = true;
+      return;
+    }
+    failVoice();
+  }
 
   useSpeechRecognitionEvent('result', (event) => {
     const transcript = event.results[0]?.transcript ?? '';
@@ -79,39 +145,34 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
       setPhase('processing');
       // Credit sale ("fié 10 de azúcar a doña Rosario") → show an editable fiado
       // draft (NOT saved yet), so the user can fix the name/amount before saving.
-      const amountMatch = transcript.match(/\d+(?:[.,]\d+)?/);
-      if (isFiadoText(transcript) && amountMatch) {
-        const amount = amountMatch[0].replace(',', '.');
-        const { person, product } = extractFiadoParts(transcript);
-        setFiadoDraft({ person: person ?? '', amount, product: product ?? '' });
-        setPhase('fiado');
-        return;
-      }
-      const parsed = parseVoiceText(transcript);
-      if (parsed) {
-        setParsedData(parsed);
-        setEditAmount(parsed.amount);
-        setPhase('parsed');
+      if (applyTranscript(transcript)) {
+        handledRef.current = true;
       } else {
-        setVoiceError('No entendí el monto. Di, por ejemplo, "vendí 20 soles".');
-        setPhase('ready');
+        // On-device didn't understand it → try Whisper on the recording.
+        void runWhisperFallback();
       }
     } else {
       setInterimText(transcript);
     }
   });
 
-  useSpeechRecognitionEvent('error', (event) => {
-    setVoiceError(event.message ?? 'No se pudo escuchar. Intenta de nuevo.');
-    setPhase('ready');
+  // The recording is ready to use only once 'audioend' fires (per the library).
+  useSpeechRecognitionEvent('audioend', (event) => {
+    audioUriRef.current = event.uri ?? null;
+  });
+
+  useSpeechRecognitionEvent('error', () => {
     setInterimText('');
+    // Don't give up yet: a recording may still be salvageable via Whisper.
+    void runWhisperFallback();
   });
 
   useSpeechRecognitionEvent('end', () => {
     // When the engine stops on its own, move to "Procesando" so the final result
-    // (which can arrive right after) is what decides the outcome — we never
-    // override it with a timeout, which is what was wrongly rejecting good voice.
+    // (which can arrive right after) is what decides the outcome. If nothing was
+    // recognized at all, this is also the last chance to try the Whisper fallback.
     setPhase((p) => (p === 'listening' ? 'processing' : p));
+    if (!handledRef.current) void runWhisperFallback();
   });
 
   // Pulse animation for ready mic
@@ -173,6 +234,10 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
     setFiadoDraft(null);
     setVoiceError(null);
     setInterimText('');
+    setEnhancing(false);
+    audioUriRef.current = null;
+    handledRef.current = false;
+    fallbackStartedRef.current = false;
   }
 
   function handleSaveFiado() {
@@ -194,13 +259,25 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
     if (phase !== 'ready') return;
     setVoiceError(null);
     setInterimText('');
+    // Fresh session: clear any leftover fallback state from a previous attempt.
+    audioUriRef.current = null;
+    handledRef.current = false;
+    fallbackStartedRef.current = false;
+    setEnhancing(false);
     try {
       const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
       if (!permission.granted) {
         setVoiceError('Necesitamos permiso al micrófono para escucharte.');
         return;
       }
-      ExpoSpeechRecognitionModule.start({ lang: 'es-PE', interimResults: true, continuous: false });
+      // persist: keep the audio file so it can be re-sent to Whisper if on-device
+      // recognition fails (the file uri arrives on the 'audioend' event).
+      ExpoSpeechRecognitionModule.start({
+        lang: 'es-PE',
+        interimResults: true,
+        continuous: false,
+        recordingOptions: { persist: true },
+      });
       setPhase('listening');
     } catch {
       setVoiceError('No se pudo iniciar el micrófono. Intenta de nuevo.');
@@ -397,7 +474,9 @@ export function VoiceModal({ visible, defaultTab = 'voz', onClose, onManual, onS
                   <View style={styles.spinner} />
                 </Animated.View>
               </View>
-              <Text style={styles.procText}>Procesando tu voz...</Text>
+              <Text style={styles.procText}>
+                {enhancing ? 'Mejorando con internet…' : 'Procesando tu voz...'}
+              </Text>
             </View>
           )}
 

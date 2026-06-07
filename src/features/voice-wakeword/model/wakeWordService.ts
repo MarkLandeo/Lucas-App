@@ -1,7 +1,7 @@
 import { PermissionsAndroid, Platform, Vibration } from 'react-native';
 import { ENTRY_TYPES } from '@entities/transaction';
 import { FC } from '@shared/config';
-import { parseWakeCommand, hasWakeWord, type WakeCommand } from './parseWakeCommand';
+import { parseWakeCommand, hasWakeWord, startsWithWakeWord, type WakeCommand } from './parseWakeCommand';
 import { parseFiadoCommand, type FiadoCommand } from './parseFiadoCommand';
 import { recordEntry, recordFiado } from './recordEntry';
 import { captureWithGoogle, cancelGoogleCapture } from './googleCapture';
@@ -28,11 +28,11 @@ const FG_CHANNEL_ID = 'lucas-listening';
 const TOAST_CHANNEL_ID = 'lucas-events';
 const MODEL_NAME = 'model-es';
 
-// TEMPORARY diagnostic: surface exactly what Vosk hears and what Google returns,
-// via notifications, so we can see WHERE the background path breaks on a real
-// device (does Vosk hear anything? does it catch the wake word? does Google run?).
-// Flip to false (or remove) once we've pinned the failure down.
-const DEBUG_VOICE = true;
+// Diagnostic only: surface what Vosk hears / what Google returns via
+// notifications. Kept OFF in normal use — when true it would notify on speech and
+// spam the tray, which also defeats the wake-word privacy guarantee. Flip on
+// locally only to debug the background path on a real device.
+const DEBUG_VOICE = false;
 
 type Sub = { remove: () => void };
 
@@ -222,10 +222,13 @@ async function handleTranscript(text: string): Promise<void> {
   if (capturing) return; // Google owns the mic; ignore Vosk's trailing echoes
   const phrase = (text || '').trim();
   if (!phrase) return;
-  // DIAGNOSTIC: show everything Vosk transcribes (even non-wake speech), so we
-  // can tell "Vosk doesn't hear me" from "Vosk hears me but misses Lucas".
+  // PASSIVE until the user opens a command with "Lucas". Everything below this
+  // line — processing AND notifications — only runs for phrases that BEGIN with
+  // the wake word, so ambient conversation is never processed, notified, or
+  // logged (the privacy + no-spam guarantee).
+  if (!startsWithWakeWord(phrase)) return;
+  // DIAGNOSTIC (off by default): only after the wake word, never on ambient speech.
   void notifyDebug(`Vosk oyó: ${phrase}`);
-  if (!hasWakeWord(phrase)) return; // ambient speech, ignore
 
   // Wake word but no full command in the same breath → two-step Google capture.
   if (!parseFiadoCommand(phrase) && !parseWakeCommand(phrase)) {

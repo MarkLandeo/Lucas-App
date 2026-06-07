@@ -58,7 +58,20 @@ function scaleOf(tok: string): number {
   return 0; // not a number word
 }
 
+// A token that can be part of a number (digit, dictionary word, or a split
+// compound like "veinti"/"dieci"). Used to tell a real decimal connector
+// ("diez con cuarenta") from an unrelated "con" ("pan con queso").
+function isNumberish(tok?: string): boolean {
+  if (!tok) return false;
+  if (/^\d+(?:[.,]\d+)?$/.test(tok)) return true;
+  if (/^dieci/.test(tok) || /^veinti/.test(tok)) return true;
+  return scaleOf(tok) > 0;
+}
+
 type Found = { value: number; nearSol: boolean };
+type Seq =
+  | { kind: 'num'; value: number; nearSol: boolean }
+  | { kind: 'conn'; conn: 'con' | 'punto' | 'coma' };
 
 /**
  * Returns the numeric amount found in a Spanish phrase, or null if none.
@@ -75,14 +88,16 @@ export function parseSpanishAmount(text: string): number | null {
     .split(/\s+/)
     .filter(Boolean);
 
-  const numbers: Found[] = [];
+  // Collect numbers AND decimal connectors in order, so "diez con cuarenta"
+  // (= 10.40) can later be folded into a single decimal amount.
+  const seq: Seq[] = [];
   let cur = 0;
   let started = false;
   let lastScale = Infinity;
 
   function flush(nearSol: boolean) {
     if (started) {
-      numbers.push({ value: cur, nearSol });
+      seq.push({ kind: 'num', value: cur, nearSol });
       cur = 0;
       started = false;
       lastScale = Infinity;
@@ -94,15 +109,29 @@ export function parseSpanishAmount(text: string): number | null {
     const next = tokens[i + 1] ?? '';
     const solNext = SOL_RE.test(next);
 
-    // Explicit digits ("100") are a complete number on their own.
+    // Explicit digits ("100", "10.40", "10,40") are a complete number on their own.
     const digit = tok.match(/^\d+(?:[.,]\d+)?$/);
     if (digit) {
       flush(false);
-      numbers.push({ value: parseFloat(digit[0].replace(',', '.')), nearSol: solNext });
+      seq.push({ kind: 'num', value: parseFloat(digit[0].replace(',', '.')), nearSol: solNext });
       continue;
     }
 
     if (tok === 'y' && started) continue; // glue inside "treinta y cinco"
+
+    // Decimal connector between two numbers: "diez con cuarenta" (céntimos),
+    // "diez punto cinco" / "diez coma cinco" (literal decimal). We only honour it
+    // when a number sits directly on each side (allowing one "soles" before it,
+    // as in "diez soles con cuarenta"), so an unrelated "con" ("pan con queso")
+    // never merges two stray numbers.
+    if (tok === 'con' || tok === 'punto' || tok === 'coma') {
+      const prev = tokens[i - 1];
+      const prev2 = tokens[i - 2];
+      const prevOk = isNumberish(prev) || (SOL_RE.test(prev ?? '') && isNumberish(prev2));
+      flush(false);
+      if (prevOk && isNumberish(next)) seq.push({ kind: 'conn', conn: tok });
+      continue;
+    }
 
     const sc = scaleOf(tok);
     if (sc === 0) {
@@ -129,6 +158,29 @@ export function parseSpanishAmount(text: string): number | null {
     if (solNext) flush(true);
   }
   flush(false);
+
+  // Fold "<num> <connector> <num>" into one decimal value.
+  const numbers: Found[] = [];
+  for (let i = 0; i < seq.length; i++) {
+    const it = seq[i];
+    if (it.kind !== 'num') continue;
+    const conn = seq[i + 1];
+    const rhs = seq[i + 2];
+    if (conn && conn.kind === 'conn' && rhs && rhs.kind === 'num') {
+      const value =
+        conn.conn === 'con'
+          ? // "diez con cuarenta" = 10.40, "cinco con cinco" = 5.05 (céntimos)
+            rhs.value < 100
+            ? it.value + rhs.value / 100
+            : it.value
+          : // "diez punto cuatro" = 10.4 (literal decimal)
+            parseFloat(`${it.value}.${rhs.value}`);
+      numbers.push({ value, nearSol: it.nearSol || rhs.nearSol });
+      i += 2; // consume the connector and the right-hand number
+      continue;
+    }
+    numbers.push({ value: it.value, nearSol: it.nearSol });
+  }
 
   const valid = numbers.filter((n) => n.value > 0);
   if (!valid.length) return null;

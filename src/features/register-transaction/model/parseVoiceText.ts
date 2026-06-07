@@ -1,5 +1,6 @@
 import { ENTRY_TYPES } from '@entities/transaction';
 import type { EntryType } from '@entities/transaction';
+import { parseSpanishAmount, normalizePhonetics } from '@features/voice-wakeword';
 import type { ParsedVoiceData } from '../ui/VoiceModal';
 
 function removeAccents(s: string): string {
@@ -24,12 +25,15 @@ const MERCADERIA_RE = /\b(mercaderi\w*|stock|inventario|proveedor|repuse|reabast
 const VENTA_RE = /\b(vend[aieo]\w*|cobr[aeo]\w*|ingres[aeo]\w*|recib[ai]\w*|venta|ingreso)\b/;
 
 export function parseVoiceText(text: string): ParsedVoiceData | null {
-  const lower = text.toLowerCase().trim();
-  const norm = removeAccents(lower);
+  // Run the phonetic middleware first so misheard verbs and contractions
+  // ("di les" → "10 soles") are fixed, then resolve the amount with the shared
+  // Spanish parser so decimals said as "diez con cuarenta" / "10 con 40" and
+  // multi-number phrases ("3 blusas por 25 soles" → 25) are handled correctly.
+  const norm = normalizePhonetics(text);
 
-  const amountMatch = lower.match(/(\d+(?:[.,]\d+)?)/);
-  if (!amountMatch) return null;
-  const amount = amountMatch[1].replace(',', '.');
+  const amountNum = parseSpanishAmount(norm);
+  if (amountNum == null || amountNum <= 0) return null;
+  const amount = String(amountNum);
 
   let type: EntryType;
   const id = (i: string) => ENTRY_TYPES.find((t) => t.id === i)!;

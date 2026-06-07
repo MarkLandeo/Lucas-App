@@ -5,13 +5,14 @@ import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { FC } from '@shared/config';
-import { ensureSession, wakeBackend, flushOutbox } from '@shared/api';
+import { ensureSession, flushOutbox } from '@shared/api';
 import { useUserStore } from '@entities/user';
 import { RootNavigator } from './navigation/RootNavigator';
 import { RegisterFlow } from '@features/register-transaction';
 import { useDeepLinkBoot } from './hooks/useDeepLinkBoot';
 import { useHydration } from './hooks/useHydration';
 import { useWakeWord } from './hooks/useWakeWord';
+import { useBackendWarmup } from './hooks/useBackendWarmup';
 
 export default function App() {
   const hydrated = useHydration();
@@ -24,13 +25,15 @@ export default function App() {
   // Start/stop the always-on "Lucas" listener per the user's opt-in setting.
   useWakeWord(hydrated && onboardingDone);
 
-  // Once onboarding is done: send the "wake up" ping (the backend sleeps when
-  // idle and can take ~30s to cold-start), establish the device session, then
-  // drain any writes queued while offline. All non-blocking and failure-tolerant:
-  // the app stays fully usable offline and just keeps retrying the sync.
+  // Keep the (free-tier, sleeps-when-idle) backend warm while the app is in use,
+  // so a voice command never hits a ~30s cold start. Gentle + foreground-only.
+  useBackendWarmup(hydrated && onboardingDone);
+
+  // Once onboarding is done: establish the device session, then drain any writes
+  // queued while offline. Non-blocking and failure-tolerant: the app stays fully
+  // usable offline and just keeps retrying the sync.
   useEffect(() => {
     if (!hydrated || !onboardingDone) return;
-    wakeBackend();
     void ensureSession().then((token) => {
       if (token) flushOutbox();
     });

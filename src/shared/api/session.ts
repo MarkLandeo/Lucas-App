@@ -30,6 +30,14 @@ type Cred = { email: string; password: string };
 let currentToken: string | null = null;
 let inflight: Promise<string | null> | null = null;
 
+// Keep-warm bookkeeping. The backend sleeps when idle; we ping /health to wake it
+// BEFORE the user needs it. These guards keep that gentle — at most one ping in
+// flight and never more than once per MIN_WAKE_GAP_MS — so frequent callers (app
+// resume, a keep-warm interval) can't turn it into a flood toward Render.
+let lastWakeAt = 0;
+let wakeInflight = false;
+const MIN_WAKE_GAP_MS = 60_000;
+
 function randomId(): string {
   return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
 }
@@ -165,9 +173,21 @@ export function ensureSession(): Promise<string | null> {
  */
 export function wakeBackend(): void {
   if (!SYNC_ENABLED) return;
-  void apiFetch('/health', { auth: false, timeoutMs: AUTH_TIMEOUT_MS }).then((r) => {
-    log(r.ok ? 'backend awake ✅' : 'wake ping failed (will still retry on demand)');
-  });
+  // Anti-burst: skip if a ping is already running or one ran very recently. This
+  // makes wakeBackend() safe to call often (boot, app resume, keep-warm tick)
+  // without ever hammering the server.
+  if (wakeInflight) return;
+  const now = Date.now();
+  if (now - lastWakeAt < MIN_WAKE_GAP_MS) return;
+  lastWakeAt = now;
+  wakeInflight = true;
+  void apiFetch('/health', { auth: false, timeoutMs: AUTH_TIMEOUT_MS })
+    .then((r) => {
+      log(r.ok ? 'backend awake ✅' : 'wake ping failed (will still retry on demand)');
+    })
+    .finally(() => {
+      wakeInflight = false;
+    });
 }
 
 /** Drops the cached token (e.g. after a 401) so the next call re-authenticates. */
