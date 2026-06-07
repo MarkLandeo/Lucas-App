@@ -16,6 +16,10 @@ type BalanceState = {
   applyEntry: (typeId: EntryTypeId, amount: number) => void;
   revertEntry: (typeId: EntryTypeId, amount: number) => void;
   setCapital: (amount: number) => void;
+  hydrate: (
+    capital: number,
+    transactions: Array<{ type: EntryTypeId; amount: number; timestamp: number }>,
+  ) => void;
   resetHousehold: () => void;
   reset: () => void;
 };
@@ -84,6 +88,39 @@ export const useBalanceStore = create<BalanceState>()(
         set(() => ({
           balances: { ...EMPTY_BALANCES, business: amount },
         })),
+      // Rebuild the running totals from scratch after a restore: start from the
+      // initial capital, then replay every transaction in chronological order
+      // (mirrors applyEntry). salesToday is recomputed from TODAY's sales only, so
+      // replaying the full history doesn't inflate it with old sales.
+      hydrate: (capital, transactions) =>
+        set(() => {
+          const b: Balances = { business: capital, household: 0, profit: 0, salesToday: 0 };
+          const startOfToday = new Date();
+          startOfToday.setHours(0, 0, 0, 0);
+          const todayMs = startOfToday.getTime();
+          const ordered = [...transactions].sort((x, y) => x.timestamp - y.timestamp);
+          for (const t of ordered) {
+            const { type, amount } = t;
+            if (type === 'venta') {
+              b.business += amount;
+              b.profit += amount;
+              if (t.timestamp >= todayMs) b.salesToday += amount;
+            } else if (type === 'gasto') {
+              b.business -= amount;
+              b.profit -= amount;
+            } else if (type === 'casa') {
+              b.business -= amount;
+              b.household += amount;
+            } else if (type === 'gasto_casa') {
+              const fromHome = Math.min(b.household, amount);
+              b.household -= fromHome;
+              b.business -= amount - fromHome;
+            } else if (type === 'mercaderia') {
+              b.business -= amount;
+            }
+          }
+          return { balances: b };
+        }),
       resetHousehold: () =>
         set((s) => ({ balances: { ...s.balances, household: 0 } })),
       reset: () => set({ balances: EMPTY_BALANCES }),

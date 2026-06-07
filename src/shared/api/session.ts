@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_URL, SYNC_ENABLED, SYNC_DEBUG } from '@shared/config';
 import { useUserStore } from '@entities/user';
 import { apiFetch, setAuthToken } from './client';
+import { getStableDeviceId } from './deviceId';
 
 function log(...args: unknown[]): void {
   if (SYNC_DEBUG) console.log('[Lucas][session]', ...args);
@@ -25,7 +26,11 @@ const REG_KEY = 'lucas-device-registered';
 // first request after install doesn't abort before the server wakes up.
 const AUTH_TIMEOUT_MS = 60000;
 
-type Cred = { email: string; password: string };
+export type Cred = { email: string; password: string };
+
+// Salt for the device-derived password. MUST stay constant forever: changing it
+// would give every reinstalled device a different password and orphan its account.
+const CRED_SALT = 'lucas.device.v1.4f9c2a';
 
 let currentToken: string | null = null;
 let inflight: Promise<string | null> | null = null;
@@ -47,13 +52,41 @@ async function loadCred(): Promise<Cred | null> {
   return raw ? (JSON.parse(raw) as Cred) : null;
 }
 
-async function makeCred(): Promise<Cred> {
-  const cred: Cred = {
+async function saveCred(cred: Cred): Promise<void> {
+  await AsyncStorage.setItem(CRED_KEY, JSON.stringify(cred));
+}
+
+// Deterministic 32-hex-char hash (FNV-1a, doubled) of the device id + salt. Not
+// cryptographic — just needs to be reproducible so a reinstalled device recreates
+// the SAME password and can log back into its account.
+function derivePassword(deviceId: string): string {
+  const seed = `${deviceId}:${CRED_SALT}`;
+  function fnv(input: string): string {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < input.length; i++) {
+      h ^= input.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return h.toString(16).padStart(8, '0');
+  }
+  return fnv(seed) + fnv('a' + seed) + fnv('b' + seed) + fnv('c' + seed);
+}
+
+// Credentials derived from a STABLE hardware id, so a wiped/reinstalled device
+// re-creates the same account. Falls back to random when no stable id exists
+// (iOS, some emulators) — that device just can't auto-recover after a wipe.
+function deviceCred(deviceId: string): Cred {
+  return {
+    email: `dev-${deviceId.toLowerCase().replace(/[^a-z0-9]/g, '')}@lucas.app`,
+    password: derivePassword(deviceId),
+  };
+}
+
+function randomCred(): Cred {
+  return {
     email: `device-${randomId()}@lucas.app`,
     password: `${randomId()}${randomId()}`,
   };
-  await AsyncStorage.setItem(CRED_KEY, JSON.stringify(cred));
-  return cred;
 }
 
 async function isRegistered(): Promise<boolean> {
@@ -103,7 +136,12 @@ async function authenticate(): Promise<string | null> {
   // once the account is known to exist, so a transient failure here just retries
   // registration next time instead of trying to log in a non-existent account.
   if (!cred) {
-    cred = await makeCred();
+    // Brand-new install (or a wiped device): prefer a credential derived from the
+    // stable device id so a reinstall on the SAME phone re-claims this account and
+    // its data. Only fall back to random where no stable id is available.
+    const deviceId = getStableDeviceId();
+    cred = deviceId ? deviceCred(deviceId) : randomCred();
+    await saveCred(cred);
     registered = false;
   }
 
@@ -195,4 +233,32 @@ export async function clearSession(): Promise<void> {
   currentToken = null;
   setAuthToken(null);
   await AsyncStorage.removeItem(TOKEN_KEY);
+}
+
+/**
+ * The credential this device authenticates with, creating + persisting it if it
+ * doesn't exist yet. Used to build the user's recovery code. Does NOT hit the
+ * network; the account is registered lazily by ensureSession().
+ */
+export async function ensureDeviceCredential(): Promise<Cred> {
+  let cred = await loadCred();
+  if (!cred) {
+    const deviceId = getStableDeviceId();
+    cred = deviceId ? deviceCred(deviceId) : randomCred();
+    await saveCred(cred);
+  }
+  return cred;
+}
+
+/**
+ * Adopts a credential recovered from another install (a "recovery code"), so the
+ * next ensureSession() logs into THAT account and its data can be pulled back.
+ * Marks the account as already-registered (it exists) and drops any cached token
+ * so the new identity takes effect immediately.
+ */
+export async function adoptDeviceCredential(cred: Cred): Promise<void> {
+  await saveCred(cred);
+  await AsyncStorage.setItem(REG_KEY, '1');
+  await clearSession();
+  inflight = null;
 }

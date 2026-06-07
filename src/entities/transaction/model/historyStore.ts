@@ -25,6 +25,7 @@ type HistoryState = {
   addTransaction: (t: Omit<Transaction, 'id' | 'timestamp'> & Partial<Pick<Transaction, 'timestamp'>>) => void;
   updateTransaction: (id: string, patch: TransactionPatch) => void;
   deleteTransaction: (id: string) => void;
+  replaceAll: (transactions: Transaction[]) => void;
   clear: () => void;
 };
 
@@ -72,6 +73,9 @@ export const useHistoryStore = create<HistoryState>()(
         });
         syncTransactionDelete(id);
       },
+      // Overwrite the whole list with rows pulled from the backend during a
+      // restore. Deliberately does NOT sync — these already exist on the server.
+      replaceAll: (transactions) => set({ transactions }),
       clear: () => set({ transactions: [] }),
     }),
     {

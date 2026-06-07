@@ -30,7 +30,10 @@ export function RootNavigator({ initialRouteName = 'Splash' }: Props) {
     >
       <Stack.Screen name="Splash">
         {({ navigation }) => (
-          <SplashPage onStart={() => navigation.navigate('Onb1')} />
+          <SplashPage
+            onStart={() => navigation.navigate('Onb1')}
+            onRestored={() => navigation.reset({ index: 0, routes: [{ name: 'Main' }] })}
+          />
         )}
       </Stack.Screen>
       <Stack.Screen name="Onb1">

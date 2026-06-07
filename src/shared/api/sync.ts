@@ -42,6 +42,18 @@ async function getTxMap(): Promise<Record<string, string>> {
   }
   return txMap;
 }
+
+/**
+ * Seeds the local→server id maps after a restore. The restored rows reuse the
+ * server's own ids as their local ids, so each maps to itself — that's what lets
+ * a later edit/delete/paid on a restored row hit the correct backend row.
+ */
+export async function setRestoredIdMaps(txIds: string[], fiadoIds: string[]): Promise<void> {
+  txMap = Object.fromEntries(txIds.map((id) => [id, id]));
+  fiadoMap = Object.fromEntries(fiadoIds.map((id) => [id, id]));
+  await AsyncStorage.setItem(TX_MAP_KEY, JSON.stringify(txMap));
+  await AsyncStorage.setItem(FIADO_MAP_KEY, JSON.stringify(fiadoMap));
+}
 async function saveTxMap(): Promise<void> {
   if (txMap) await AsyncStorage.setItem(TX_MAP_KEY, JSON.stringify(txMap));
 }
