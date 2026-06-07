@@ -51,6 +51,7 @@ type ProfileBody = { name: string; business: string; category: string; capital: 
 type TxCreateBody = { type: string; amount: number; note?: string; category?: string; occurredAt: string };
 type TxUpdateBody = { type?: string; amount?: number; note?: string; category?: string; occurredAt?: string };
 type FiadoCreateBody = { person: string; amount: number; product?: string; timestamp: string };
+type FiadoUpdateBody = { person?: string; amount?: number; product?: string };
 
 type Op =
   | { id: string; k: 'profile'; body: ProfileBody }
@@ -58,6 +59,7 @@ type Op =
   | { id: string; k: 'tx.update'; localId: string; body: TxUpdateBody }
   | { id: string; k: 'tx.delete'; localId: string }
   | { id: string; k: 'fiado.create'; localId: string; body: FiadoCreateBody }
+  | { id: string; k: 'fiado.update'; localId: string; body: FiadoUpdateBody }
   | { id: string; k: 'fiado.paid'; localId: string }
   | { id: string; k: 'fiado.remove'; localId: string };
 
@@ -176,6 +178,14 @@ async function perform(op: Op): Promise<StepResult> {
         await saveFiadoMap();
         return 'ok';
       }
+      return classify(res);
+    }
+    case 'fiado.update': {
+      const serverId = (await getFiadoMap())[op.localId];
+      if (!serverId) return 'drop'; // create never synced → nothing to target
+      const res = await authed(() =>
+        apiFetch(`/fiados/${serverId}`, { method: 'PATCH', body: op.body }),
+      );
       return classify(res);
     }
     case 'fiado.paid': {
@@ -309,6 +319,17 @@ export function syncFiadoCreate(fiado: {
       timestamp: new Date(fiado.timestamp).toISOString(),
     },
   });
+}
+
+export function syncFiadoUpdate(
+  localId: string,
+  patch: { person?: string; amount?: number; product?: string },
+): void {
+  const body: FiadoUpdateBody = {};
+  if (patch.person !== undefined) body.person = patch.person;
+  if (patch.amount !== undefined) body.amount = patch.amount;
+  if (patch.product !== undefined) body.product = patch.product;
+  enqueue({ id: opId(), k: 'fiado.update', localId, body });
 }
 
 export function syncFiadoPaid(localId: string): void {

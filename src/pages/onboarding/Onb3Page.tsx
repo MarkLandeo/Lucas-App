@@ -51,6 +51,8 @@ export function Onb3Page({ onNext, onBack }: Props) {
                 value={capital}
                 onChangeText={(v) => setCapitalLocal(v.replace(/[^0-9.]/g, ''))}
                 keyboardType="decimal-pad"
+                placeholder="0"
+                placeholderTextColor={FC.inkMuted}
                 style={styles.amountInput}
               />
             </View>

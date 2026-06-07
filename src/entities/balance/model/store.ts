@@ -14,6 +14,7 @@ const EMPTY_BALANCES: Balances = {
 type BalanceState = {
   balances: Balances;
   applyEntry: (typeId: EntryTypeId, amount: number) => void;
+  revertEntry: (typeId: EntryTypeId, amount: number) => void;
   setCapital: (amount: number) => void;
   resetHousehold: () => void;
   reset: () => void;
@@ -48,6 +49,34 @@ export const useBalanceStore = create<BalanceState>()(
             b.business -= amount - fromHome;
           } else if (typeId === 'mercaderia') {
             b.business -= amount;
+          }
+          return { balances: b };
+        }),
+      // Exact inverse of applyEntry, used when a recorded entry is deleted or its
+      // amount/type is corrected — without this the cash balances drifted (a
+      // deleted S/70 gasto left the balance S/70 too low). venta/gasto/mercadería
+      // reverse exactly; for the home-fund types we can only restore the total
+      // cash (business + casa), since the original split isn't stored.
+      revertEntry: (typeId, amount) =>
+        set((s) => {
+          const b = { ...s.balances };
+          if (typeId === 'venta') {
+            b.business -= amount;
+            b.salesToday -= amount;
+            b.profit -= amount;
+          } else if (typeId === 'gasto') {
+            b.business += amount;
+            b.profit += amount;
+          } else if (typeId === 'casa') {
+            // Undo "retirar para la casa": the money goes back to the business.
+            b.business += amount;
+            b.household = Math.max(0, b.household - amount);
+          } else if (typeId === 'gasto_casa') {
+            // Restore the full amount to the business cash (the original entry may
+            // have drawn partly from the home fund; that split isn't recorded).
+            b.business += amount;
+          } else if (typeId === 'mercaderia') {
+            b.business += amount;
           }
           return { balances: b };
         }),

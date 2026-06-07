@@ -26,7 +26,7 @@ export const useUserStore = create<UserState>()(
   persist(
     (set, get) => ({
       user: DEFAULT_USER,
-      onboarding: { name: '', business: '', category: '', capital: '150', city: '' },
+      onboarding: { name: '', business: '', category: '', capital: '', city: '' },
       onboardingDone: false,
       setUser: (u) => {
         set((s) => ({ user: { ...s.user, ...u } }));
@@ -40,7 +40,9 @@ export const useUserStore = create<UserState>()(
             name: onboarding.name || DEFAULT_USER.name,
             business: onboarding.business || DEFAULT_USER.business,
             category: onboarding.category || DEFAULT_USER.category,
-            capital: onboarding.capital || '150',
+            // Keep "0" as a real capital: only an empty field falls back. Using
+            // `||` here treated 0 like "missing" and silently showed 150.
+            capital: onboarding.capital.trim() === '' ? '0' : onboarding.capital.trim(),
             city: onboarding.city || DEFAULT_USER.city,
           },
           onboardingDone: true,
