@@ -19,6 +19,7 @@ type UserState = {
   setUser: (u: Partial<User>) => void;
   setOnboarding: (d: Partial<OnboardingData>) => void;
   commitOnboarding: () => void;
+  hydrateFromServer: (u: User) => void;
   resetSession: () => void;
 };
 
@@ -51,6 +52,10 @@ export const useUserStore = create<UserState>()(
         // uses this data, then pushes any later edits.
         syncProfile(get().user);
       },
+      // Restore the profile pulled from the backend on a fresh install and mark
+      // onboarding done so the user lands straight in the app. Does NOT sync —
+      // the profile already exists on the server.
+      hydrateFromServer: (u) => set({ user: u, onboardingDone: true }),
       resetSession: () => set({ onboardingDone: false }),
     }),
     {

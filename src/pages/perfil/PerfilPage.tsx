@@ -1,9 +1,21 @@
 import { useState } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet, Switch, Alert, Modal } from 'react-native';
+import {
+  View,
+  Text,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Alert,
+  Modal,
+  Share,
+  ActivityIndicator,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FC } from '@shared/config';
 import { ChevronRight, Close } from '@shared/ui';
 import { ScreenHeader } from '@widgets/ScreenHeader';
+import { getRecoveryCode } from '@shared/api';
 import { useUserStore } from '@entities/user';
 import { useDaysActive } from '@entities/transaction';
 import { useWakeWordStore, ensureMicPermission } from '@features/voice-wakeword';
@@ -68,6 +80,8 @@ export function PerfilPage() {
   const wakeEnabled = useWakeWordStore((s) => s.enabled);
   const setWakeEnabled = useWakeWordStore((s) => s.setEnabled);
   const [info, setInfo] = useState<InfoSection | null>(null);
+  const [codeOpen, setCodeOpen] = useState(false);
+  const [code, setCode] = useState<string | null>(null);
   const initials = user.name
     .split(' ')
     .map((s) => s[0])
@@ -76,6 +90,29 @@ export function PerfilPage() {
 
   // Ask for the microphone permission the moment the user opts in. If it's
   // denied we leave the switch off so it never shows "on" while deaf.
+  // Show this device's recovery code (fetched lazily — it creates the device
+  // credential if needed). Lets the user save their account to move phones.
+  async function openRecoveryCode() {
+    setCode(null);
+    setCodeOpen(true);
+    try {
+      setCode(await getRecoveryCode());
+    } catch {
+      setCode(null);
+    }
+  }
+
+  async function shareCode() {
+    if (!code) return;
+    try {
+      await Share.share({
+        message: `Mi código de respaldo de Lucas (guárdalo en privado):\n\n${code}`,
+      });
+    } catch {
+      // user cancelled the share sheet — nothing to do
+    }
+  }
+
   async function handleWakeToggle(value: boolean) {
     if (!value) {
       setWakeEnabled(false);
@@ -155,6 +192,7 @@ export function PerfilPage() {
         </View>
 
         <View style={styles.menuCard}>
+          <ProfileRow icon="💾" title="Código de respaldo (cambiar de teléfono)" onPress={openRecoveryCode} />
           <ProfileRow icon="⚙️" title="Ajustes de notificaciones" onPress={() => setInfo(INFO.notifications)} />
           <ProfileRow icon="📲" title="Cómo usar el app" onPress={() => setInfo(INFO.howto)} />
           <ProfileRow icon="🔒" title="Privacidad de mis datos" onPress={() => setInfo(INFO.privacy)} />
@@ -184,6 +222,44 @@ export function PerfilPage() {
           </View>
           <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 }}>
             <Text style={styles.infoBody}>{info?.body}</Text>
+          </ScrollView>
+        </View>
+      </Modal>
+
+      <Modal visible={codeOpen} transparent animationType="slide" onRequestClose={() => setCodeOpen(false)}>
+        <View style={styles.infoBackdrop}>
+          <Pressable style={{ flex: 1 }} onPress={() => setCodeOpen(false)} />
+        </View>
+        <View style={styles.infoSheet}>
+          <View style={styles.infoHandleRow}>
+            <View style={styles.infoHandle} />
+          </View>
+          <View style={styles.infoHeaderRow}>
+            <Text style={styles.infoTitle}>Código de respaldo</Text>
+            <Pressable onPress={() => setCodeOpen(false)} style={styles.infoCloseBtn}>
+              <Close />
+            </Pressable>
+          </View>
+          <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 }}>
+            <Text style={styles.infoBody}>
+              Guárdalo en un lugar seguro (mensajes, notas…). Si cambias de teléfono o reinstalas
+              la app, pégalo en la pantalla de inicio para recuperar TODOS tus datos.{'\n\n'}
+              Es tu llave privada: no se la compartas a nadie.
+            </Text>
+            {code == null ? (
+              <ActivityIndicator color={FC.green} style={{ marginTop: 24 }} />
+            ) : (
+              <>
+                <View style={styles.codeBox}>
+                  <Text selectable style={styles.codeText}>
+                    {code}
+                  </Text>
+                </View>
+                <Pressable style={styles.shareBtn} onPress={shareCode}>
+                  <Text style={styles.shareBtnText}>Compartir / Guardar</Text>
+                </Pressable>
+              </>
+            )}
           </ScrollView>
         </View>
       </Modal>
@@ -378,4 +454,26 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   infoBody: { fontSize: 14.5, color: FC.inkSoft, lineHeight: 22, fontWeight: '500' },
+  codeBox: {
+    marginTop: 18,
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: FC.border,
+    padding: 16,
+  },
+  codeText: {
+    fontSize: 15,
+    color: FC.ink,
+    fontWeight: '600',
+    letterSpacing: 0.3,
+  },
+  shareBtn: {
+    marginTop: 14,
+    backgroundColor: FC.green,
+    borderRadius: 14,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  shareBtnText: { color: '#fff', fontSize: 15, fontWeight: '700', letterSpacing: -0.2 },
 });

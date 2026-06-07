@@ -25,6 +25,7 @@ type FiadoState = {
   markPaid: (id: string) => void;
   unmarkPaid: (id: string) => void;
   removeFiado: (id: string) => void;
+  replaceAll: (fiados: Fiado[]) => void;
   clear: () => void;
 };
 
@@ -80,6 +81,9 @@ export const useFiadoStore = create<FiadoState>()(
         set((s) => ({ fiados: s.fiados.filter((f) => f.id !== id) }));
         syncFiadoRemove(id);
       },
+      // Overwrite the whole list with rows pulled from the backend during a
+      // restore. Deliberately does NOT sync — these already exist on the server.
+      replaceAll: (fiados) => set({ fiados }),
       clear: () => set({ fiados: [] }),
     }),
     {
