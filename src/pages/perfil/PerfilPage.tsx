@@ -1,18 +1,31 @@
-import { View, Text, Pressable, ScrollView, StyleSheet, Switch, Alert } from 'react-native';
+import { useState } from 'react';
+import { View, Text, Pressable, ScrollView, StyleSheet, Switch, Alert, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FC } from '@shared/config';
-import { ChevronRight } from '@shared/ui';
+import { ChevronRight, Close } from '@shared/ui';
 import { ScreenHeader } from '@widgets/ScreenHeader';
 import { useUserStore } from '@entities/user';
 import { useDaysActive } from '@entities/transaction';
 import { useWakeWordStore, ensureMicPermission } from '@features/voice-wakeword';
 
-function ProfileRow({ icon, title, last }: { icon: string; title: string; last?: boolean }) {
+function ProfileRow({
+  icon,
+  title,
+  last,
+  onPress,
+}: {
+  icon: string;
+  title: string;
+  last?: boolean;
+  onPress?: () => void;
+}) {
   return (
     <Pressable
-      style={[
+      onPress={onPress}
+      style={({ pressed }) => [
         styles.row,
         !last && { borderBottomWidth: 1, borderBottomColor: FC.borderSoft },
+        pressed && { backgroundColor: FC.borderSoft },
       ]}
     >
       <Text style={styles.rowIcon}>{icon}</Text>
@@ -22,11 +35,39 @@ function ProfileRow({ icon, title, last }: { icon: string; title: string; last?:
   );
 }
 
+// Content for the help/info sheets so the profile menu rows actually do something
+// (they were inert placeholders). Plain language for a non-technical merchant.
+type InfoSection = { title: string; body: string };
+
+const INFO: Record<string, InfoSection> = {
+  notifications: {
+    title: 'Ajustes de notificaciones',
+    body:
+      'Lucas no te llena de notificaciones. La única alerta es el aviso fijo que aparece cuando activas "Escuchar Lucas", que sirve para que el teléfono no apague el micrófono mientras te escucha.\n\nPuedes activar o desactivar esa escucha con el botón 🎙️ "Escuchar Lucas" de esta misma pantalla. Si lo apagas, no verás ninguna notificación.',
+  },
+  howto: {
+    title: 'Cómo usar el app',
+    body:
+      '1. Anota una venta o un gasto con el botón ＋ del inicio, o dile a Lucas por voz: "Lucas, vendí 20 soles de gaseosa".\n\n2. ¿Fiaste algo? Ve a Fiados y anótalo, o di: "Lucas, fié 10 de azúcar a doña Rosario". Cuando te paguen, toca al cliente y marca "Pagó".\n\n3. ¿Te equivocaste? En el Historial toca cualquier registro para corregir el monto o borrarlo; en Fiados toca al cliente y luego "Editar".\n\n4. Tu saldo se actualiza solito con cada movimiento.',
+  },
+  privacy: {
+    title: 'Privacidad de mis datos',
+    body:
+      'Tus datos son tuyos. Todo lo que anotas se guarda primero en tu propio teléfono, así la app funciona aunque no tengas internet.\n\nCuando hay conexión, se hace una copia de seguridad en nuestro servidor para que no pierdas nada si cambias de teléfono. No vendemos ni compartimos tu información con nadie.\n\nEl micrófono solo escucha cuando tú activas "Escuchar Lucas", y se usa únicamente para anotar tus ventas.',
+  },
+  help: {
+    title: 'Ayuda',
+    body:
+      '¿Necesitas una mano?\n\n• Revisa "Cómo usar el app" aquí mismo para los pasos básicos.\n• Si algo no cuadra en tu saldo, entra al Historial y revisa o corrige el registro.\n\n¿Sigues con dudas? Escríbenos a soporte@lucas.app y te ayudamos.',
+  },
+};
+
 export function PerfilPage() {
   const user = useUserStore((s) => s.user);
   const daysActive = useDaysActive();
   const wakeEnabled = useWakeWordStore((s) => s.enabled);
   const setWakeEnabled = useWakeWordStore((s) => s.setEnabled);
+  const [info, setInfo] = useState<InfoSection | null>(null);
   const initials = user.name
     .split(' ')
     .map((s) => s[0])
@@ -114,10 +155,10 @@ export function PerfilPage() {
         </View>
 
         <View style={styles.menuCard}>
-          <ProfileRow icon="⚙️" title="Ajustes de notificaciones" />
-          <ProfileRow icon="📲" title="Cómo usar el app" />
-          <ProfileRow icon="🔒" title="Privacidad de mis datos" />
-          <ProfileRow icon="❓" title="Ayuda" last />
+          <ProfileRow icon="⚙️" title="Ajustes de notificaciones" onPress={() => setInfo(INFO.notifications)} />
+          <ProfileRow icon="📲" title="Cómo usar el app" onPress={() => setInfo(INFO.howto)} />
+          <ProfileRow icon="🔒" title="Privacidad de mis datos" onPress={() => setInfo(INFO.privacy)} />
+          <ProfileRow icon="❓" title="Ayuda" last onPress={() => setInfo(INFO.help)} />
         </View>
 
         <Pressable style={styles.logout}>
@@ -126,6 +167,26 @@ export function PerfilPage() {
 
         <Text style={styles.versionText}>Lucas · v1.0 · {user.city}, Perú</Text>
       </ScrollView>
+
+      <Modal visible={info != null} transparent animationType="slide" onRequestClose={() => setInfo(null)}>
+        <View style={styles.infoBackdrop}>
+          <Pressable style={{ flex: 1 }} onPress={() => setInfo(null)} />
+        </View>
+        <View style={styles.infoSheet}>
+          <View style={styles.infoHandleRow}>
+            <View style={styles.infoHandle} />
+          </View>
+          <View style={styles.infoHeaderRow}>
+            <Text style={styles.infoTitle}>{info?.title}</Text>
+            <Pressable onPress={() => setInfo(null)} style={styles.infoCloseBtn}>
+              <Close />
+            </Pressable>
+          </View>
+          <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 }}>
+            <Text style={styles.infoBody}>{info?.body}</Text>
+          </ScrollView>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -287,4 +348,34 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
     marginTop: 4,
   },
+  infoBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(15,20,25,0.45)' },
+  infoSheet: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    maxHeight: '80%',
+    backgroundColor: FC.bg,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+  },
+  infoHandleRow: { alignItems: 'center', paddingVertical: 10 },
+  infoHandle: { width: 36, height: 4, borderRadius: 999, backgroundColor: FC.border },
+  infoHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingBottom: 12,
+  },
+  infoTitle: { flex: 1, fontSize: 17, fontWeight: '700', color: FC.ink, letterSpacing: -0.4 },
+  infoCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 999,
+    backgroundColor: FC.borderSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  infoBody: { fontSize: 14.5, color: FC.inkSoft, lineHeight: 22, fontWeight: '500' },
 });

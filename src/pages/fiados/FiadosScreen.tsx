@@ -3,10 +3,12 @@ import { View, Text, TextInput, Pressable, ScrollView, StyleSheet, Alert } from 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { FC } from '@shared/config';
-import { ChevronLeft } from '@shared/ui';
-import { useFiadoStore, type Fiado } from '@entities/fiado';
+import { ChevronLeft, ChevronRight } from '@shared/ui';
+import { useFiadoStore, groupFiadosByPerson, type Fiado } from '@entities/fiado';
 import { useBalanceStore } from '@entities/balance';
 import { useHistoryStore } from '@entities/transaction';
+import { EditFiadoModal } from '@features/edit-fiado';
+import { FiadoClientSheet } from './FiadoClientSheet';
 
 function money(n: number): string {
   return `S/${n.toFixed(2)}`;
@@ -29,15 +31,23 @@ export function FiadosScreen() {
   const [person, setPerson] = useState('');
   const [amount, setAmount] = useState('');
   const [product, setProduct] = useState('');
+  // Drill-down (which client is open) + the single fiado being edited.
+  const [detailKey, setDetailKey] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Fiado | null>(null);
 
-  const { pending, paid, totalOwed } = useMemo(() => {
-    const pend = fiados.filter((f) => !f.paid);
+  const { groups, pendingGroups, paid, totalOwed } = useMemo(() => {
+    const all = groupFiadosByPerson(fiados);
+    const pend = all.filter((g) => g.pending.length > 0);
     return {
-      pending: pend,
+      groups: all,
+      pendingGroups: pend,
       paid: fiados.filter((f) => f.paid),
-      totalOwed: pend.reduce((sum, f) => sum + f.amount, 0),
+      totalOwed: pend.reduce((sum, g) => sum + g.totalOwed, 0),
     };
   }, [fiados]);
+
+  // Re-derived from `groups` each render so the open sheet reflects pay/edit/delete.
+  const detailGroup = detailKey ? groups.find((g) => g.key === detailKey) ?? null : null;
 
   function handleAdd() {
     const n = parseFloat(amount) || 0;
@@ -78,6 +88,12 @@ export function FiadosScreen() {
     ]);
   }
 
+  // Editing opens a second sheet; close the drill-down first so they don't stack.
+  function handleEdit(f: Fiado) {
+    setDetailKey(null);
+    setEditing(f);
+  }
+
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.root}>
       <View style={styles.header}>
@@ -95,9 +111,9 @@ export function FiadosScreen() {
           <Text style={styles.totalEyebrow}>TE DEBEN EN TOTAL</Text>
           <Text style={styles.totalValue}>{money(totalOwed)}</Text>
           <Text style={styles.totalSub}>
-            {pending.length === 0
+            {pendingGroups.length === 0
               ? 'Nadie te debe ahora mismo'
-              : `${pending.length} ${pending.length === 1 ? 'persona' : 'personas'} con deuda`}
+              : `${pendingGroups.length} ${pendingGroups.length === 1 ? 'persona' : 'personas'} con deuda`}
           </Text>
         </View>
 
@@ -149,32 +165,36 @@ export function FiadosScreen() {
           </Pressable>
         )}
 
-        {pending.length > 0 && (
+        {pendingGroups.length > 0 && (
           <>
             <Text style={styles.sectionEyebrow}>POR COBRAR</Text>
             <View style={styles.card}>
-              {pending.map((f, i) => (
-                <View
-                  key={f.id}
-                  style={[
+              {pendingGroups.map((g, i) => (
+                <Pressable
+                  key={g.key}
+                  onPress={() => setDetailKey(g.key)}
+                  style={({ pressed }) => [
                     styles.row,
-                    i < pending.length - 1 && { borderBottomWidth: 1, borderBottomColor: FC.borderSoft },
+                    i < pendingGroups.length - 1 && { borderBottomWidth: 1, borderBottomColor: FC.borderSoft },
+                    pressed && { backgroundColor: FC.borderSoft },
                   ]}
                 >
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.rowName}>{f.person}</Text>
+                    <Text style={styles.rowName}>{g.person}</Text>
                     <Text style={styles.rowDetail}>
-                      {[f.product, dateLabel(f.timestamp)].filter(Boolean).join(' · ')}
+                      {g.pending.length === 1
+                        ? [g.pending[0].product, dateLabel(g.pending[0].timestamp)]
+                            .filter(Boolean)
+                            .join(' · ')
+                        : `${g.pending.length} apuntes sin pagar`}
                     </Text>
                   </View>
-                  <Text style={styles.rowAmount}>{money(f.amount)}</Text>
-                  <Pressable onPress={() => handlePay(f)} onLongPress={() => handleDelete(f)} style={styles.payBtn}>
-                    <Text style={styles.payBtnText}>Pagó</Text>
-                  </Pressable>
-                </View>
+                  <Text style={styles.rowAmount}>{money(g.totalOwed)}</Text>
+                  <ChevronRight />
+                </Pressable>
               ))}
             </View>
-            <Text style={styles.hint}>Mantén presionado un fiado para borrarlo.</Text>
+            <Text style={styles.hint}>Toca un cliente para ver, cobrar o editar sus fiados.</Text>
           </>
         )}
 
@@ -218,6 +238,15 @@ export function FiadosScreen() {
           </View>
         )}
       </ScrollView>
+
+      <FiadoClientSheet
+        group={detailGroup}
+        onClose={() => setDetailKey(null)}
+        onPay={handlePay}
+        onEdit={handleEdit}
+        onDelete={handleDelete}
+      />
+      <EditFiadoModal fiado={editing} onClose={() => setEditing(null)} />
     </SafeAreaView>
   );
 }

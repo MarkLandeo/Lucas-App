@@ -5,6 +5,7 @@ export {
   syncTransactionUpdate,
   syncTransactionDelete,
   syncFiadoCreate,
+  syncFiadoUpdate,
   syncFiadoPaid,
   syncFiadoRemove,
   flushOutbox,

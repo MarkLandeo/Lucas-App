@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { syncFiadoCreate, syncFiadoPaid, syncFiadoRemove } from '@shared/api';
+import { syncFiadoCreate, syncFiadoUpdate, syncFiadoPaid, syncFiadoRemove } from '@shared/api';
 
 // A "fiado" is a sale on credit: the user handed over a product and the customer
 // still owes the money. It is NOT cash yet, so it doesn't touch the business
@@ -16,9 +16,12 @@ export type Fiado = {
   paidAt?: number;
 };
 
+export type FiadoPatch = { person?: string; amount?: number; product?: string };
+
 type FiadoState = {
   fiados: Fiado[];
   addFiado: (f: { person: string; amount: number; product?: string }) => void;
+  editFiado: (id: string, patch: FiadoPatch) => void;
   markPaid: (id: string) => void;
   unmarkPaid: (id: string) => void;
   removeFiado: (id: string) => void;
@@ -47,6 +50,17 @@ export const useFiadoStore = create<FiadoState>()(
         set((s) => ({ fiados: [fiado, ...s.fiados] }));
         // Best-effort mirror; stores the backend id so paid/remove can target it.
         syncFiadoCreate(fiado);
+      },
+      editFiado: (id, patch) => {
+        // Normalize the same way addFiado does so a corrected name still groups.
+        const clean: FiadoPatch = {};
+        if (patch.person !== undefined) clean.person = patch.person.trim() || 'Sin nombre';
+        if (patch.amount !== undefined) clean.amount = patch.amount;
+        if (patch.product !== undefined) clean.product = patch.product.trim() || undefined;
+        set((s) => ({
+          fiados: s.fiados.map((f) => (f.id === id ? { ...f, ...clean } : f)),
+        }));
+        syncFiadoUpdate(id, clean);
       },
       markPaid: (id) => {
         set((s) => ({
