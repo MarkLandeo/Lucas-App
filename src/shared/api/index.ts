@@ -1,4 +1,5 @@
 export { ensureSession, clearSession, wakeBackend } from './session';
+export { transcribeAudio } from './transcribe';
 export {
   syncProfile,
   syncTransactionCreate,

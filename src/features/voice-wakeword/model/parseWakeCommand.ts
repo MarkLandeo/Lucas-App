@@ -1,5 +1,6 @@
 import type { EntryTypeId } from '@entities/transaction';
 import { parseSpanishAmount } from './parseSpanishAmount';
+import { normalizePhonetics } from './phoneticDictionary';
 
 export type WakeCommand = {
   typeId: EntryTypeId;
@@ -16,6 +17,12 @@ function stripAccents(s: string): string {
 // mishearing ("luca", "lukas", "lugas") without firing on ordinary Spanish
 // ("lugar", "luces", "lucha" → no match).
 const WAKE_RE = /\blu[ckg]a[sz]?\b/;
+
+// Same word, but anchored to the START of the phrase (allowing only leading
+// punctuation/space). The background service uses this so it stays passive until
+// the user actually opens a command with "Lucas", instead of reacting to ambient
+// speech that merely contains the word somewhere in the middle.
+const WAKE_START_RE = /^[\s,.!¡¿?]*lu[ckg]a[sz]?\b/;
 
 // Mirrors parseVoiceText so wake-word commands classify the same way as the
 // in-app modal: spend verbs vs. set-aside verbs, plus home/personal cues that
@@ -44,13 +51,20 @@ export function hasWakeWord(text: string): boolean {
   return WAKE_RE.test(stripAccents(text.toLowerCase()));
 }
 
+/** True only when the phrase BEGINS with the wake word. The background listener
+ * uses this as its gate so it ignores ambient speech entirely until the user
+ * opens a command with "Lucas". */
+export function startsWithWakeWord(text: string): boolean {
+  return WAKE_START_RE.test(stripAccents(text.toLowerCase()));
+}
+
 /**
  * Parses a recognized phrase into a transaction, but ONLY if it starts with the
  * wake word and carries an amount. Returns null otherwise so the service ignores
  * ambient speech.
  */
 export function parseWakeCommand(text: string): WakeCommand | null {
-  const norm = stripAccents(text.toLowerCase()).trim();
+  const norm = normalizePhonetics(text).trim();
   if (!WAKE_RE.test(norm)) return null;
 
   const amount = parseSpanishAmount(norm);
