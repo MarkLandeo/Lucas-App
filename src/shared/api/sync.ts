@@ -54,6 +54,17 @@ export async function setRestoredIdMaps(txIds: string[], fiadoIds: string[]): Pr
   await AsyncStorage.setItem(TX_MAP_KEY, JSON.stringify(txMap));
   await AsyncStorage.setItem(FIADO_MAP_KEY, JSON.stringify(fiadoMap));
 }
+
+/**
+ * Clears the in-memory sync caches (id maps + outbox). Used by logout so a new
+ * session doesn't keep serving the previous account's queued ops / id mappings
+ * from memory after their AsyncStorage keys have been removed.
+ */
+export function resetSyncCaches(): void {
+  txMap = null;
+  fiadoMap = null;
+  outbox = null;
+}
 async function saveTxMap(): Promise<void> {
   if (txMap) await AsyncStorage.setItem(TX_MAP_KEY, JSON.stringify(txMap));
 }

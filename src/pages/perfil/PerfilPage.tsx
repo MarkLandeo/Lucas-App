@@ -12,10 +12,11 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useNavigation, CommonActions } from '@react-navigation/native';
 import { FC } from '@shared/config';
 import { ChevronRight, Close } from '@shared/ui';
 import { ScreenHeader } from '@widgets/ScreenHeader';
-import { getRecoveryCode } from '@shared/api';
+import { getRecoveryCode, logout } from '@shared/api';
 import { useUserStore } from '@entities/user';
 import { useDaysActive } from '@entities/transaction';
 import { useWakeWordStore, ensureMicPermission } from '@features/voice-wakeword';
@@ -75,6 +76,7 @@ const INFO: Record<string, InfoSection> = {
 };
 
 export function PerfilPage() {
+  const navigation = useNavigation();
   const user = useUserStore((s) => s.user);
   const daysActive = useDaysActive();
   const wakeEnabled = useWakeWordStore((s) => s.enabled);
@@ -82,6 +84,39 @@ export function PerfilPage() {
   const [info, setInfo] = useState<InfoSection | null>(null);
   const [codeOpen, setCodeOpen] = useState(false);
   const [code, setCode] = useState<string | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  // Wipe this device's session + all local data, then send the user back to the
+  // Splash screen. We warn first because, without the recovery code saved, an
+  // account whose device id can't be re-derived (new phone) is unrecoverable.
+  function confirmLogout() {
+    Alert.alert(
+      'Cerrar sesión',
+      'Se borrarán los datos de esta cuenta en este teléfono. Si no guardaste tu código de respaldo, no podrás recuperarla. ¿Continuar?',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Cerrar sesión',
+          style: 'destructive',
+          onPress: async () => {
+            setLoggingOut(true);
+            try {
+              await logout();
+              // 'Splash' lives in the ROOT stack, above these tabs, so reset the
+              // parent navigator (fall back to this one if there's no parent).
+              const target = navigation.getParent() ?? navigation;
+              target.dispatch(
+                CommonActions.reset({ index: 0, routes: [{ name: 'Splash' }] }),
+              );
+            } catch {
+              setLoggingOut(false);
+              Alert.alert('Ups', 'No se pudo cerrar la sesión. Inténtalo de nuevo.');
+            }
+          },
+        },
+      ],
+    );
+  }
   const initials = user.name
     .split(' ')
     .map((s) => s[0])
@@ -199,8 +234,16 @@ export function PerfilPage() {
           <ProfileRow icon="❓" title="Ayuda" last onPress={() => setInfo(INFO.help)} />
         </View>
 
-        <Pressable style={styles.logout}>
-          <Text style={styles.logoutText}>Cerrar sesión</Text>
+        <Pressable
+          style={({ pressed }) => [styles.logout, pressed && { opacity: 0.6 }]}
+          onPress={confirmLogout}
+          disabled={loggingOut}
+        >
+          {loggingOut ? (
+            <ActivityIndicator color={FC.red} />
+          ) : (
+            <Text style={styles.logoutText}>Cerrar sesión</Text>
+          )}
         </Pressable>
 
         <Text style={styles.versionText}>Lucas · v1.0 · {user.city}, Perú</Text>

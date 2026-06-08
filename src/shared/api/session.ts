@@ -20,6 +20,11 @@ const TOKEN_KEY = 'lucas-auth-token';
 // persist credentials and then forever try to LOG IN an account that was never
 // created — locking the device out of sync. The flag makes us retry register.
 const REG_KEY = 'lucas-device-registered';
+// Set when the user explicitly logs out. While present, the app must NOT
+// auto-recover this device's backend account on launch (otherwise logout would
+// be undone immediately, since the credential is derived from the stable device
+// id). Cleared when the user starts a new business or adopts a recovery code.
+const SIGNED_OUT_KEY = 'lucas-signed-out';
 
 // The backend runs on a free tier that spins down when idle; a cold start can
 // take 30–50s. Give auth (and the warm-up ping) a generous budget so the very
@@ -145,7 +150,16 @@ async function authenticate(): Promise<string | null> {
     registered = false;
   }
 
-  if (!registered) {
+  // CRITICAL: only create the backend account once the user has a REAL profile
+  // (onboarding committed). Registering earlier stamped the account with the
+  // pre-onboarding placeholder profile — which then came back on every reinstall
+  // as a ghost account (the old "María Fernández / S/150" bug). Before onboarding
+  // we fall through to login only: if this device already has an account
+  // (reinstall / recovery) we log into it; if not, we return null and let the
+  // app run onboarding, which registers the account with the real data.
+  const hasRealProfile = useUserStore.getState().onboardingDone;
+
+  if (!registered && hasRealProfile) {
     log('registering', cred.email);
     const reg = await apiFetch<{ token: string }>('/auth/register', {
       method: 'POST',
@@ -235,6 +249,20 @@ export async function clearSession(): Promise<void> {
   await AsyncStorage.removeItem(TOKEN_KEY);
 }
 
+// ── Signed-out guard ──────────────────────────────────────────────────────────
+/** True when the user logged out and hasn't started a new session yet. */
+export async function isSignedOut(): Promise<boolean> {
+  return (await AsyncStorage.getItem(SIGNED_OUT_KEY)) === '1';
+}
+/** Marks the device as signed out (suppresses automatic backend recovery). */
+export async function markSignedOut(): Promise<void> {
+  await AsyncStorage.setItem(SIGNED_OUT_KEY, '1');
+}
+/** Re-enables automatic recovery (called on new onboarding / recovery-code use). */
+export async function clearSignedOut(): Promise<void> {
+  await AsyncStorage.removeItem(SIGNED_OUT_KEY);
+}
+
 /**
  * The credential this device authenticates with, creating + persisting it if it
  * doesn't exist yet. Used to build the user's recovery code. Does NOT hit the
@@ -259,6 +287,9 @@ export async function ensureDeviceCredential(): Promise<Cred> {
 export async function adoptDeviceCredential(cred: Cred): Promise<void> {
   await saveCred(cred);
   await AsyncStorage.setItem(REG_KEY, '1');
+  // Adopting a recovery code is an explicit "sign back in", so lift the
+  // signed-out guard and let the restore run.
+  await clearSignedOut();
   await clearSession();
   inflight = null;
 }

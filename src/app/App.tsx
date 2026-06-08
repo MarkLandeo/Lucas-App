@@ -5,7 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { FC } from '@shared/config';
-import { ensureSession, flushOutbox, restoreFromBackend, localStoresAreEmpty } from '@shared/api';
+import { ensureSession, flushOutbox, restoreFromBackend, localStoresAreEmpty, isSignedOut } from '@shared/api';
 import { useUserStore } from '@entities/user';
 import { RootNavigator, type RootStackParamList } from './navigation/RootNavigator';
 import { RegisterFlow } from '@features/register-transaction';
@@ -49,11 +49,16 @@ export default function App() {
     if (!hydrated || onboardingDone || restoreTried.current) return;
     if (!localStoresAreEmpty()) return;
     restoreTried.current = true;
-    void restoreFromBackend().then((restored) => {
+    void (async () => {
+      // Respect an explicit logout: don't silently re-claim the device's account
+      // (its credential is derived from the stable device id, so a restore would
+      // otherwise undo the logout on the very next launch).
+      if (await isSignedOut()) return;
+      const restored = await restoreFromBackend();
       if (restored && navRef.isReady()) {
         navRef.reset({ index: 0, routes: [{ name: 'Main' }] });
       }
-    });
+    })();
   }, [hydrated, onboardingDone, navRef]);
 
   if (!hydrated) {
