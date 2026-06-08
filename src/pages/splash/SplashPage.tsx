@@ -7,6 +7,8 @@ import {
   Modal,
   TextInput,
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FC } from '@shared/config';
@@ -83,10 +85,12 @@ export function SplashPage({ onStart, onRestored }: Props) {
           animationType="slide"
           onRequestClose={() => setRestoreOpen(false)}
         >
-          <View style={styles.backdrop}>
-            <Pressable style={{ flex: 1 }} onPress={() => setRestoreOpen(false)} />
-          </View>
-          <View style={styles.sheet}>
+          <KeyboardAvoidingView
+            style={styles.modalWrap}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'padding'}
+          >
+            <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setRestoreOpen(false)} />
+            <View style={styles.sheet}>
             <View style={styles.headerRow}>
               <Text style={styles.sheetTitle}>Restaurar mis datos</Text>
               <Pressable onPress={() => setRestoreOpen(false)} style={styles.closeBtn}>
@@ -119,7 +123,8 @@ export function SplashPage({ onStart, onRestored }: Props) {
                 <Text style={styles.restoreBtnText}>Recuperar mis datos</Text>
               )}
             </Pressable>
-          </View>
+            </View>
+          </KeyboardAvoidingView>
         </Modal>
       </SafeAreaView>
     </LinearGradient>
@@ -164,12 +169,12 @@ const styles = StyleSheet.create({
   },
   loginText: { fontSize: 14, color: FC.inkSoft, fontWeight: '500' },
   loginLink: { color: FC.green, fontWeight: '600' },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(15,20,25,0.45)' },
+  modalWrap: {
+    flex: 1,
+    backgroundColor: 'rgba(15,20,25,0.45)',
+    justifyContent: 'flex-end',
+  },
   sheet: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
     backgroundColor: FC.bg,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
