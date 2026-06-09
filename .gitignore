@@ -26,3 +26,7 @@ models/
 # IDE
 .vscode/
 .idea/
+
+# Claude local config (keep on disk, don't track)
+.claude/settings.local.json
+CONTEXT.md
