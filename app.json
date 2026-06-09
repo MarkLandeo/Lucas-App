@@ -70,14 +70,15 @@
     ],
     "extra": {
       "eas": {
-        "projectId": "503cc302-902c-45af-bb41-413edfd575d6"
+        "projectId": "ae1dc1c8-7a41-40b0-8567-2e82e3c373fb"
       }
     },
     "runtimeVersion": {
       "policy": "appVersion"
     },
+    "owner": "marklm",
     "updates": {
-      "url": "https://u.expo.dev/503cc302-902c-45af-bb41-413edfd575d6"
+      "url": "https://u.expo.dev/ae1dc1c8-7a41-40b0-8567-2e82e3c373fb"
     }
   }
 }
